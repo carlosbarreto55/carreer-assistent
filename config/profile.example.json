@@ -1,0 +1,51 @@
+{
+  "personal": {
+    "first_name": "Ana",
+    "last_name": "Teste",
+    "full_name": "Ana Teste",
+    "email": "ana@example.com",
+    "phone": "+55 11 90000-0000",
+    "location": "Brazil",
+    "location_country": "Brazil",
+    "location_city": "São Paulo, SP, Brazil",
+    "timezone": "UTC-3 (Brazil)",
+    "linkedin_url": "https://www.linkedin.com/in/your-profile",
+    "github_url": "https://github.com/your-user",
+    "portfolio_url": "https://example.com"
+  },
+  "targeting": {
+    "roles": ["Backend Software Engineer", "Java Backend Developer", "Kotlin Backend Developer"],
+    "levels": ["junior", "mid"],
+    "priority_rule": "Prioritize Junior international roles, followed by Mid international roles, then remote Brazil roles.",
+    "primary_stack": ["Java", "Spring Boot", "Kotlin"],
+    "remote_only": true,
+    "remote_disclosure_rule": "NEVER mention remote-only requirement in cover letters, summaries, or open-ended answers UNLESS the application form explicitly asks about work arrangement or location flexibility.",
+    "accepted_geographies": ["Any country, if the job is remote"]
+  },
+  "application_defaults": {
+    "years_of_experience": "3",
+    "years_java": "3",
+    "years_kotlin": "2",
+    "years_spring_boot": "3",
+    "english_proficiency": "Fluent / Advanced",
+    "portuguese_proficiency": "Native",
+    "work_authorization_brazil": true,
+    "work_authorization_us": false,
+    "requires_visa_sponsorship_us": true,
+    "available_as_international_contractor": true,
+    "notice_period": "30 days",
+    "salary_expectations": {
+      "junior_brl_monthly": "1000 BRL/month",
+      "mid_brl_monthly": "2000 BRL/month",
+      "junior_usd_eur_gbp_monthly": "1000/month (12000/year if annual is requested)",
+      "mid_usd_eur_gbp_monthly": "2000/month (24000/year if annual is requested)"
+    },
+    "highest_education": "Bachelor of Computer Science",
+    "how_did_you_hear": "Company Careers Page",
+    "eeo_default": "Decline to self-identify",
+    "accept_application_terms": true,
+    "residence": {"city": "São Paulo", "state": "São Paulo", "country": "Brazil", "postal_code": "01000-000"},
+    "companies_worked_for": ["Acme"],
+    "accepts_ai_interview_transcription": true
+  }
+}

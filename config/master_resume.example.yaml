@@ -1,0 +1,54 @@
+# Fictional sample. Copy to config/master_resume.yaml and use only true facts:
+# tailoring may only reorder, condense, or emphasize what is written here.
+header:
+  name: "Ana Teste"
+  default_headline: "Backend Software Engineer — Java, Kotlin & Spring Boot"
+  location: "Brazil"
+  email: "ana@example.com"
+  linkedin: "linkedin.com/in/your-profile"
+  github: "github.com/your-user"
+
+summaries:
+  backend_general: >
+    Backend engineer with 3 years of experience building Java and Spring Boot services.
+  kotlin_focused: >
+    Backend engineer with experience building Kotlin and Spring Boot services.
+  security_focused: >
+    Backend engineer with experience in secure coding and dependency maintenance.
+
+skills:
+  languages_and_core: ["Java", "Kotlin", "SQL"]
+  frameworks_and_architecture: ["Spring Boot", "REST APIs", "Apache Kafka"]
+  build_and_dependencies: ["Maven", "Gradle"]
+  testing_and_quality: ["JUnit 5", "Mockito"]
+  devops_and_observability: ["Docker", "GitHub Actions"]
+  application_security: ["OWASP Top 10", "OAuth2"]
+  ai_engineering: ["AI Agents"]
+
+experience:
+  - role: "Backend Software Engineer"
+    company: "Acme Payments"
+    location: "Brazil"
+    period: "2023 – Present"
+    bullets:
+      - tags: ["backend", "java", "kotlin", "spring"]
+        text: "Built payment services with Java, Kotlin, and Spring Boot."
+      - tags: ["testing", "backend"]
+        text: "Wrote unit and integration tests with JUnit 5 and Mockito."
+      - tags: ["security", "backend"]
+        text: "Updated vulnerable dependencies and reviewed service security."
+
+projects:
+  - name: "Sample Project"
+    tech: "Java, SQLite"
+    bullets:
+      - "Built a small job queue with a transactional daily limit."
+
+education:
+  degree: "Bachelor of Computer Science"
+  institution: "Example University"
+  period: "2019 – 2023"
+
+languages:
+  - "English — Fluent"
+  - "Portuguese — Native"
