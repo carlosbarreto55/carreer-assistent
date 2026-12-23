@@ -1,0 +1,25 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+data/*.db
+data/resumes/*.pdf
+data/screenshots/*.png
+data/ats_boards_cache.json
+.pytest_cache/
+
+# Java / Maven
+/target/
+/dependency-reduced-pom.xml
+/.m2/
+/.playwright/
+/.mvn/wrapper/maven-wrapper.jar
+*.class
+
+# Personal data and private notes (see config/*.example.*)
+/config/profile.json
+/config/master_resume.yaml
+/docs/handoff*.md
+
+# External audited snapshot, reference only
+/third_party/ai-captcha-bypass/
