@@ -1,0 +1,48 @@
+package com.carlos.jobagent;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+public final class PrepareJobs {
+    private PrepareJobs() {}
+
+    public static ObjectNode prepare(int maxBatch) {
+        double minScore = Env.decimal("MIN_FIT_SCORE", 7.5);
+        ObjectNode profile;
+        ObjectNode resume;
+        try {
+            profile = (ObjectNode) Json.MAPPER.readTree(Files.readString(Path.of(Env.get("PROFILE_PATH", "config/profile.json"))));
+            resume = ResumeBuilder.loadMasterResume(Path.of("config/master_resume.yaml"));
+        } catch (Exception e) { throw new IllegalStateException(e); }
+        ObjectNode stats = Json.obj().put("ready", 0).put("rejected", 0).put("failed", 0);
+        JobDB db = new JobDB(Path.of(Env.get("JOB_DB_PATH", "data/jobs.db")));
+        try {
+            for (ObjectNode job : db.fetchCandidates(maxBatch)) {
+                String uid = Json.text(job, "job_uid");
+                try {
+                    ObjectNode verdict = LlmClient.scoreJobWithLlm(job, profile, resume);
+                    boolean fits = Json.bool(verdict, "should_apply", false) && Json.number(verdict, "score", 0) >= minScore;
+                    if (!fits) {
+                        db.updateJobResult(uid, Json.obj().put("status", "rejected")
+                            .put("llm_score", Json.number(verdict, "score", 0)).put("llm_reason", Json.text(verdict, "reason")));
+                        stats.put("rejected", stats.get("rejected").asInt() + 1);
+                        continue;
+                    }
+                    Path pdf = Path.of("data/resumes/Carlos_Barreto_" + uid + ".pdf");
+                    ResumeBuilder.buildPdfSync(pdf, Json.text(verdict, "focus_track"), Json.text(verdict, "headline"), resume);
+                    String pageId = NotionSync.logJobToNotion(job, "ready", Json.number(verdict, "score", 0));
+                    db.updateJobResult(uid, Json.obj().put("status", "ready")
+                        .put("llm_score", Json.number(verdict, "score", 0)).put("llm_reason", Json.text(verdict, "reason"))
+                        .put("resume_pdf_path", pdf.toString()).put("notion_page_id", pageId == null ? "" : pageId));
+                    stats.put("ready", stats.get("ready").asInt() + 1);
+                } catch (Exception e) {
+                    db.updateJobResult(uid, Json.obj().put("status", "failed").put("skip_reason", "prepare:" + e.getMessage().substring(0, Math.min(150, e.getMessage().length()))));
+                    stats.put("failed", stats.get("failed").asInt() + 1);
+                }
+            }
+        } finally { db.close(); }
+        return stats;
+    }
+}
