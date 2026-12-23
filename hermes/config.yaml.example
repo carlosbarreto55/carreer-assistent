@@ -1,0 +1,15 @@
+# Copy to ~/.hermes/config.yaml on your Ubuntu VPS
+# Set OPENCODE_GO_API_KEY in ~/.hermes/.env
+
+model:
+  provider: opencode-go
+  default: kimi-k3
+  # base_url: https://opencode.ai/zen/go/v1  # Optional explicit override
+
+browser:
+  # Uses zero-cost local Chromium/Playwright on your 8 GB RAM VPS
+  headless: true
+
+cron:
+  enabled: true
+  timezone: America/Manaus
