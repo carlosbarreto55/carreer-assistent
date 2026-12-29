@@ -263,7 +263,7 @@ java -jar target/job-agent.jar telegram --hours 24 --stdout-only
 
 ## 7. Rodar no automático sem Docker
 
-O comando `serve` fica ligado na VPS: busca e prepara a cada 3 horas, manda o resumo às 21h e responde no Telegram. A fila preparada nunca passa de um dia de envios.
+O comando `serve` fica ligado na VPS: busca e prepara a cada 3 horas, manda o resumo às 21h e responde no Telegram. A fila preparada nunca passa de um dia de envios. Vagas que a empresa fechou saem da fila a cada busca, antes do resumo e antes do envio; se o site da empresa não responder, a vaga fica.
 
 ```bash
 sudo cp deploy/job-agent.service /etc/systemd/system/

@@ -46,7 +46,7 @@ public final class Main {
         JobDB db = new JobDB(Path.of(Env.get("JOB_DB_PATH", "data/jobs.db")));
         try {
             if (stdout) System.out.println(DailySummary.message(db, hours));
-            else DailySummary.run(db, Telegram.fromEnv(), DailySummary.NOTION, hours);
+            else DailySummary.run(db, Telegram.fromEnv(), DailySummary.NOTION, JobFetcher::isClosed, hours);
         } finally { db.close(); }
     }
 

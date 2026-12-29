@@ -90,7 +90,7 @@ public final class Autopilot {
         System.out.println("[serve] " + task + " started at " + started.toLocalDateTime());
         try (JobDB db = new JobDB(dbPath)) {
             String done = switch (task) {
-                case SUMMARY -> DailySummary.run(db, telegram, DailySummary.NOTION, 24) ? started.toLocalDate().toString() : null;
+                case SUMMARY -> DailySummary.run(db, telegram, DailySummary.NOTION, JobFetcher::isClosed, 24) ? started.toLocalDate().toString() : null;
                 case PREPARE -> {
                     System.out.println("[serve] fetch: " + JobFetcher.runFetch(null, true));
                     int batch = prepareBatch(db.readyJobs().size(), Env.integer("MAX_DAILY_APPLICATIONS", 15));

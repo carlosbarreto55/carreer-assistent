@@ -38,6 +38,8 @@ public final class TelegramSummary {
         List<ObjectNode> waiting = bucket(buckets, "needs_answer");
         List<ObjectNode> rejected = bucket(buckets, "rejected");
         List<ObjectNode> failed = bucket(buckets, "failed");
+        List<ObjectNode> dropped = bucket(buckets, "dropped");
+        long closed = dropped.stream().filter(job -> Json.text(job, "skip_reason").equals("closed")).count();
 
         List<ObjectNode> activeList = applied.isEmpty() ? dryRun : applied;
         String modeTag = applied.isEmpty() && !dryRun.isEmpty() ? "DRY RUN" : "PRODUCAO";
@@ -54,7 +56,8 @@ public final class TelegramSummary {
         lines.add("❔ Enviadas sem confirmacao: *" + unconfirmed.size() + "*");
         lines.add("✍️ Esperando resposta sua: *" + waiting.size() + "*");
         lines.add("🧹 Rejeitadas no score: *" + rejected.size() + "*");
-        lines.add("🌎 Descartadas (sem opcao para o Brasil): *" + bucket(buckets, "dropped").size() + "*");
+        lines.add("🌎 Descartadas (sem opcao para o Brasil): *" + (dropped.size() - closed) + "*");
+        lines.add("🚪 Fechadas pela empresa: *" + closed + "*");
         lines.add("⚠️ Erros tecnicos: *" + failed.size() + "*");
 
         if (!activeList.isEmpty()) {

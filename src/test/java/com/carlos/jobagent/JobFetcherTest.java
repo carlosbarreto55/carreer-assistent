@@ -192,6 +192,42 @@ class JobFetcherTest {
     }
 
     @Test
+    void closedJobsLeaveTheQueueOnlyWhenTheBoardAnswers(@TempDir Path root) throws Exception {
+        Files.createDirectories(root.resolve("config"));
+        Files.writeString(root.resolve("config/ats_boards.json"), "{\"greenhouse\":[\"acme\",\"down\",\"odd\"]}");
+        startServer(Map.of("/acme", "{\"jobs\":[{\"title\":\"Open\",\"absolute_url\":\"https://boards.greenhouse.io/acme/1\"}]}",
+                "/odd", "{\"error\":\"try later\"}"));
+        JobFetcher.Endpoints endpoints = new JobFetcher.Endpoints(slug -> baseUri().resolve("/" + slug),
+                slug -> baseUri(), slug -> baseUri(), slug -> baseUri(), term -> baseUri(), baseUri(), page -> baseUri());
+        HttpClient client = HttpClient.newHttpClient();
+        try (JobDB db = new JobDB(root.resolve("data/jobs.db"))) {
+            String open = addJob(db, "greenhouse:acme", 1, "ready");
+            List<String> closed = List.of(addJob(db, "greenhouse:acme", 2, "ready"), addJob(db, "greenhouse:acme", 3, "new"),
+                    addJob(db, "greenhouse:acme", 4, "needs_answer"));
+            List<String> kept = List.of(open, addJob(db, "greenhouse:down", 5, "ready"), addJob(db, "greenhouse:odd", 6, "ready"),
+                    addJob(db, "remotive", 7, "ready"));
+            String sent = addJob(db, "greenhouse:acme", 8, "applied");
+
+            for (String uid : kept) assertFalse(JobFetcher.isClosed(client, endpoints, db.getJob(uid)));
+            for (String uid : closed) assertTrue(JobFetcher.isClosed(client, endpoints, db.getJob(uid)));
+
+            assertEquals(3, JobFetcher.runFetch(root, null, false, client, endpoints, root.resolve("open-jobs")).get("closed"));
+            for (String uid : closed) assertEquals("dropped", db.getJob(uid).get("status").asText());
+            for (String uid : kept) assertEquals("ready", db.getJob(uid).get("status").asText());
+            assertEquals("applied", db.getJob(sent).get("status").asText());
+        }
+    }
+
+    private static String addJob(JobDB db, String source, int id, String status) {
+        String url = "https://boards.greenhouse.io/acme/" + id;
+        db.upsertNewJob(Json.obj().put("source", source).put("ats_type", "greenhouse").put("company", "acme")
+                .put("title", "Backend").put("apply_url", url));
+        String uid = JobDB.makeJobUid("greenhouse", "acme", url, "Backend");
+        db.updateJobResult(uid, Json.obj().put("status", status));
+        return uid;
+    }
+
+    @Test
     void runFetchFiltersAndDeduplicatesInSqlite(@TempDir Path root) throws Exception {
         Files.createDirectories(root.resolve("config"));
         Files.writeString(root.resolve("config/ats_boards.json"), "{\"greenhouse\":[\"acme\"]}");
@@ -209,7 +245,7 @@ class JobFetcherTest {
 
         Map<String, Integer> first = JobFetcher.runFetch(root, null, false,
                 HttpClient.newHttpClient(), endpoints, root.resolve("open-jobs"));
-        assertEquals(Map.of("raw_fetched", 2, "matched_filter", 1, "newly_inserted", 1), first);
+        assertEquals(Map.of("raw_fetched", 2, "matched_filter", 1, "newly_inserted", 1, "closed", 0), first);
         Map<String, Integer> second = JobFetcher.runFetch(root, null, false,
                 HttpClient.newHttpClient(), endpoints, root.resolve("open-jobs"));
         assertEquals(0, second.get("newly_inserted"));

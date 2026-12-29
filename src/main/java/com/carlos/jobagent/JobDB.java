@@ -246,6 +246,17 @@ public final class JobDB implements AutoCloseable {
                 + "WHERE job_uid = ? AND status = 'ready'", status, reason, now(), uid) > 0;
     }
 
+    /** Jobs that were not sent and still could be. */
+    public List<ObjectNode> unsentJobs() {
+        return query("SELECT * FROM jobs WHERE status IN ('new', 'ready', 'needs_answer')");
+    }
+
+    /** Drops a job that the company closed. Does nothing if it was claimed meanwhile. */
+    public boolean dropClosed(String uid) {
+        return update("UPDATE jobs SET status = 'dropped', skip_reason = 'closed', updated_at = ? "
+                + "WHERE job_uid = ? AND status IN ('new', 'ready', 'needs_answer')", now(), uid) > 0;
+    }
+
     public void setNotionPage(String uid, String pageId) {
         update("UPDATE jobs SET notion_page_id = ? WHERE job_uid = ?", pageId, uid);
     }

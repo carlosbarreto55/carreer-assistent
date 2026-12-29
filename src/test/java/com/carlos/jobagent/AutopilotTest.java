@@ -143,7 +143,11 @@ class AutopilotTest {
             @Override public void flagNotApplied(JobDB ignored, ObjectNode job, boolean hasResume) { flagged.add(Json.text(job, "job_uid")); }
         };
 
-        assertTrue(DailySummary.run(db, telegram, notion, 24));
+        String gone = addReady("Gone");
+
+        assertTrue(DailySummary.run(db, telegram, notion, job -> Json.text(job, "job_uid").equals(gone), 24));
+        assertEquals("dropped", db.getJob(gone).get("status").asText());
+        assertTrue(sent.get(0).body().contains("Fechadas pela empresa: *1*"));
 
         assertEquals(List.of(waiting), flagged);
         assertEquals("ready", db.getJob(waiting).get("status").asText(), "stays in the queue");
@@ -155,6 +159,6 @@ class AutopilotTest {
         assertTrue(document.contains("Nao aplicada: Acme — Waiting (JR | USD | Score 9.0)\nhttps://example.com/Waiting"), document);
 
         status = 500;
-        assertFalse(DailySummary.run(db, telegram, notion, 24), "undelivered summary is retried");
+        assertFalse(DailySummary.run(db, telegram, notion, job -> false, 24), "undelivered summary is retried");
     }
 }

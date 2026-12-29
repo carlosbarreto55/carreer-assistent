@@ -18,6 +18,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 public final class QueueBridge {
@@ -60,7 +61,7 @@ public final class QueueBridge {
     public static ObjectNode handle(ObjectNode request, JobDB db, AnswerFn answerFn, EmailCodeProvider emailProvider) {
         String op = Json.text(request, "op");
         return switch (op) {
-            case "next" -> opNext(db, request, NotionSync::readPage);
+            case "next" -> opNext(db, request, NotionSync::readPage, JobFetcher::isClosed);
             case "answer" -> opAnswer(db, request, answerFn);
             case "email_code" -> opEmailCode(db, request, emailProvider);
             case "report" -> opReport(db, request);
@@ -68,7 +69,8 @@ public final class QueueBridge {
         };
     }
 
-    static ObjectNode opNext(JobDB db, ObjectNode request, Function<ObjectNode, NotionSync.Page> notion) {
+    static ObjectNode opNext(JobDB db, ObjectNode request, Function<ObjectNode, NotionSync.Page> notion,
+                             Predicate<ObjectNode> isClosed) {
         for (ObjectNode job : db.expireStaleClaims()) NotionSync.updateJobStatus(job, "unconfirmed");
         int cap = Env.integer("MAX_DAILY_APPLICATIONS", 15);
         boolean claim = Json.bool(request, "claim", false);
@@ -86,6 +88,11 @@ public final class QueueBridge {
                     exclude.add(job.get("job_uid").asText());
                 }
                 if (state != NotionSync.PageState.OPEN) continue;
+                if (isClosed.test(job)) {
+                    exclude.add(job.get("job_uid").asText());
+                    dropClosed(db, job, notion);
+                    continue;
+                }
                 JobDB.ClaimResult claimed = db.claimReady(job.get("job_uid").asText(), cap);
                 if (claimed.reason().equals("daily_cap")) return jobReply(null, "daily_cap");
                 if (claimed.job() == null) continue;
@@ -117,6 +124,14 @@ public final class QueueBridge {
         if (page.state() == NotionSync.PageState.APPLIED) db.closeReady(uid, "applied", "manual");
         if (page.state() == NotionSync.PageState.REMOVED) db.closeReady(uid, "dropped", "removed_in_notion");
         return page;
+    }
+
+    /** Takes a closed job out of the queue, unless the user already dealt with it in Notion. */
+    static boolean dropClosed(JobDB db, ObjectNode job, Function<ObjectNode, NotionSync.Page> notion) {
+        if (syncWithNotion(db, job, notion).state() != NotionSync.PageState.OPEN) return false;
+        if (!db.dropClosed(job.get("job_uid").asText())) return false;
+        NotionSync.updateJobStatus(job, "dropped");
+        return true;
     }
 
     private static ObjectNode opAnswer(JobDB db, ObjectNode request, AnswerFn answerFn) {
