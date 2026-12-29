@@ -76,7 +76,7 @@ class DirectorySyncTest {
     }
 
     @Test
-    void syncWritesEmptyCacheWhenEverySourceFails(@TempDir Path root) throws Exception {
+    void failedSyncKeepsTheCurrentCache(@TempDir Path root) throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             exchange.sendResponseHeaders(503, -1);
@@ -89,11 +89,9 @@ class DirectorySyncTest {
             sources.put(ats, List.of(url));
         }
 
-        Path cache = root.resolve("nested/cache.json");
-        assertEquals(Map.of("greenhouse", 0, "lever", 0, "ashby", 0, "workable", 0),
-                DirectorySync.syncDirectory(300, HttpClient.newHttpClient(), sources, cache));
-        var json = Json.MAPPER.readTree(Files.readString(cache));
-        assertEquals(4, json.size());
-        json.fields().forEachRemaining(field -> assertEquals(0, field.getValue().size()));
+        Path cache = Files.writeString(root.resolve("cache.json"), "current list");
+        assertThrows(IllegalStateException.class,
+                () -> DirectorySync.syncDirectory(5, HttpClient.newHttpClient(), sources, cache));
+        assertEquals("current list", Files.readString(cache));
     }
 }

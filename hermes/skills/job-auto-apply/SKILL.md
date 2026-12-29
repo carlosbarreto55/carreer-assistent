@@ -26,7 +26,9 @@ Run the autonomous ATS pipeline on `/opt/job-agent-vps`:
 
 ## Commands
 
-### Every 3 hours — Discovery & Preparation Cycle
+The `job-agent` service (`serve`) already runs the whole schedule and the Telegram bot. **Do not schedule these commands**; run them only when the user asks.
+
+### Discovery & Preparation Cycle (automatic every 3 hours)
 ```bash
 cd /opt/job-agent-vps
 java -jar target/job-agent.jar fetch
@@ -40,14 +42,8 @@ java -jar target/job-agent.jar bridge questions
 java -jar target/job-agent.jar bridge reply KEY "the user's answer"
 ```
 
-### Once daily at 21:00 — Nightly Telegram Summary
+### Nightly Telegram Summary (automatic at 21:00)
 ```bash
 cd /opt/job-agent-vps
 java -jar target/job-agent.jar telegram --hours 24
-```
-
-### Weekly (Sunday 03:00) — Refresh Open-Source ATS Company Directory
-```bash
-cd /opt/job-agent-vps
-java -jar target/job-agent.jar sync-directory --max-per-ats 400
 ```

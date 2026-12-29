@@ -351,4 +351,24 @@ class JobDBTest {
         db = new JobDB(dbPath);
         assertEquals("custom_status", db.getJob(uid).get("status").asText());
     }
+
+    @Test
+    void settingsPersistAndOverwrite() {
+        assertEquals("", db.getSetting("paused"));
+        db.putSetting("paused", "1");
+        db.putSetting("paused", "0");
+        try (JobDB other = new JobDB(dbPath)) { assertEquals("0", other.getSetting("paused")); }
+    }
+
+    @Test
+    void onlyReadyJobsCanBeClaimedByIdOrClosed() {
+        String first = addReady("https://a/1", 1, 9);
+        String second = addReady("https://a/2", 9, 9);
+        assertEquals(first, db.claimReady(first, 5).job().get("job_uid").asText());
+        assertNull(db.claimReady(first, 5).job());
+        assertFalse(db.closeReady(first, "dropped", "late"));
+        assertEquals("submitting", db.getJob(first).get("status").asText());
+        assertEquals("daily_cap", db.claimReady(second, 1).reason());
+        assertEquals(List.of(second), db.readyJobs().stream().map(row -> row.get("job_uid").asText()).toList());
+    }
 }

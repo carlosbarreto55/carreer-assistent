@@ -215,4 +215,43 @@ class QueueBridgeTest {
         assertThrows(IllegalArgumentException.class, () -> QueueBridge.handle(Json.obj().put("op", "unknown"), db,
                 (job, questions) -> Json.obj(), noEmailLookup()));
     }
+
+    private ObjectNode claimNext(java.util.Map<String, NotionSync.PageState> states) {
+        return QueueBridge.opNext(db, Json.obj().put("op", "next").put("claim", true),
+                job -> new NotionSync.Page(states.getOrDefault(Json.text(job, "job_uid"), NotionSync.PageState.OPEN), false));
+    }
+
+    @Test
+    void jobsHandledInNotionAreNeverHandedOut() {
+        String open = addReady();
+        String removed = addReady();
+        String byHand = addReady(); // the newest job is offered first
+
+        ObjectNode reply = claimNext(java.util.Map.of(byHand, NotionSync.PageState.APPLIED, removed, NotionSync.PageState.REMOVED));
+
+        assertEquals(open, reply.at("/job/job_uid").asText());
+        assertEquals("applied", db.getJob(byHand).get("status").asText());
+        assertEquals("manual", db.getJob(byHand).get("skip_reason").asText());
+        assertEquals("dropped", db.getJob(removed).get("status").asText());
+        assertEquals("submitting", db.getJob(open).get("status").asText());
+    }
+
+    @Test
+    void jobWaitsWhenNotionCannotBeChecked() {
+        String uid = addReady();
+        assertEquals("notion_unavailable", claimNext(java.util.Map.of(uid, NotionSync.PageState.UNKNOWN)).get("reason").asText());
+        assertEquals("ready", db.getJob(uid).get("status").asText());
+
+        String other = addReady();
+        assertEquals(other, claimNext(java.util.Map.of(uid, NotionSync.PageState.UNKNOWN)).at("/job/job_uid").asText());
+    }
+
+    @Test
+    void pausedQueueHandsOutNothing() {
+        String uid = addReady();
+        db.putSetting("paused", "1");
+        assertEquals("paused", claimNext(java.util.Map.of()).get("reason").asText());
+        db.putSetting("paused", "0");
+        assertEquals(uid, claimNext(java.util.Map.of()).at("/job/job_uid").asText());
+    }
 }

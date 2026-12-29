@@ -14,8 +14,14 @@ import java.time.Duration;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Set;
 
 public final class LlmClient {
+    /** The provider is down, out of quota or refusing the key: nothing wrong with the job itself. */
+    public static final class Unavailable extends IllegalStateException {
+        Unavailable(String message) { super(message); }
+    }
+
     public static final String UNKNOWN_ANSWER = "__UNKNOWN__";
 
     private final HttpClient http;
@@ -143,14 +149,16 @@ public final class LlmClient {
         try {
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new IllegalStateException("LLM HTTP " + response.statusCode() + ": " + response.body());
+                String error = "LLM HTTP " + response.statusCode() + ": " + response.body();
+                boolean temporary = Set.of(401, 402, 403, 408, 429).contains(response.statusCode()) || response.statusCode() >= 500;
+                throw temporary ? new Unavailable(error) : new IllegalStateException(error);
             }
             JsonNode content = Json.MAPPER.readTree(response.body()).at("/choices/0/message/content");
             return content.isMissingNode() || content.isNull() || content.asText().isEmpty() ? "{}" : content.asText();
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("Invalid JSON in LLM response", e);
         } catch (IOException e) {
-            throw new IllegalStateException("LLM request failed", e);
+            throw new Unavailable("LLM request failed: " + e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("LLM request interrupted", e);

@@ -167,6 +167,31 @@ class JobFetcherTest {
     }
 
     @Test
+    void manyBoardsDoNotDeadlock(@TempDir Path root) throws Exception {
+        Files.createDirectories(root.resolve("config"));
+        String slugs = String.join(",", java.util.stream.IntStream.range(0, 200).mapToObj(i -> "\"c" + i + "\"").toList());
+        Files.writeString(root.resolve("config/ats_boards.json"), "{\"greenhouse\":[" + slugs + "]}");
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
+        server.createContext("/", exchange -> {
+            calls.incrementAndGet();
+            try { Thread.sleep(20); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            byte[] body = "{\"jobs\":[]}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        JobFetcher.Endpoints endpoints = new JobFetcher.Endpoints(slug -> baseUri().resolve("/" + slug),
+                slug -> baseUri(), slug -> baseUri(), slug -> baseUri(), term -> baseUri(), baseUri(), page -> baseUri());
+
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(15), () -> JobFetcher.runFetch(root, null, false,
+                HttpClient.newHttpClient(), endpoints, root.resolve("open-jobs")));
+        assertEquals(200, calls.get());
+    }
+
+    @Test
     void runFetchFiltersAndDeduplicatesInSqlite(@TempDir Path root) throws Exception {
         Files.createDirectories(root.resolve("config"));
         Files.writeString(root.resolve("config/ats_boards.json"), "{\"greenhouse\":[\"acme\"]}");

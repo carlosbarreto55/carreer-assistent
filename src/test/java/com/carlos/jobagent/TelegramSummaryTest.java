@@ -120,6 +120,21 @@ class TelegramSummaryTest {
     }
 
     @Test
+    void retriesAsPlainTextWhenTelegramRejectsMarkdown() throws Exception {
+        List<String> bodies = new java.util.concurrent.CopyOnWriteArrayList<>();
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            bodies.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            exchange.sendResponseHeaders(bodies.get(bodies.size() - 1).contains("parse_mode") ? 400 : 200, -1);
+            exchange.close();
+        });
+        server.start();
+        URI endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/");
+        assertTrue(TelegramSummary.sendTelegramMessage("https://x/?gh_jid=1", "TOKEN", "1", HttpClient.newHttpClient(), endpoint));
+        assertEquals(2, bodies.size());
+    }
+
+    @Test
     void rejectsMissingOrPlaceholderCredentialsWithoutHttp() {
         HttpClient client = HttpClient.newHttpClient();
         URI unused = URI.create("http://127.0.0.1:1/unused");

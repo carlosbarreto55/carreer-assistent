@@ -183,8 +183,18 @@ public final class ApplyAts {
         String command = Env.required("JOB_BRIDGE_CMD");
         ObjectNode profile = (ObjectNode) Json.MAPPER.readTree(Files.readString(Path.of(Env.get("PROFILE_PATH", "config/profile.json"))));
         ObjectNode personal = (ObjectNode) profile.get("personal");
-        ObjectNode stats = run(new Bridge(command), personal, live, limit, headless, wait, Path.of("data/screenshots"));
-        System.out.println(Json.pretty(stats));
+        double everyMinutes = optionDouble(args, "--every", 0);
+        while (true) {
+            try {
+                ObjectNode stats = run(new Bridge(command), personal, live, limit, headless, wait, Path.of("data/screenshots"));
+                System.out.println(Json.pretty(stats));
+            } catch (RuntimeException e) {
+                if (everyMinutes <= 0) throw e;
+                System.err.println("[apply] tenta de novo no proximo ciclo: " + e.getMessage());
+            }
+            if (everyMinutes <= 0) return;
+            Thread.sleep((long) (everyMinutes * 60_000));
+        }
     }
 
     private static int optionInt(String[] args, String name, int fallback) { return (int) optionDouble(args, name, fallback); }

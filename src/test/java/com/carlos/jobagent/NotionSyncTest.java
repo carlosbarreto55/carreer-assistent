@@ -6,12 +6,15 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -34,7 +37,7 @@ class NotionSyncTest {
     @BeforeEach
     void startServer() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/v1/pages", this::handle);
+        server.createContext("/v1/", this::handle);
         server.start();
         apiBase = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/v1");
         http = HttpClient.newHttpClient();
@@ -137,6 +140,52 @@ class NotionSyncTest {
         assertNull(NotionSync.logJobToNotion(http, apiBase, "secret", "db", job, "ready", 1.0, CLOCK));
         assertFalse(NotionSync.updateJobStatus(http, apiBase, "secret", job, "applied", CLOCK));
         assertEquals(2, requests.size());
+    }
+
+    private NotionSync.PageState stateFor(String json) {
+        responseBody = json;
+        ObjectNode job = sampleJob().put("notion_page_id", "page-abc");
+        return NotionSync.readPage(http, apiBase, "secret", job).state();
+    }
+
+    @Test
+    void readsWhatTheUserDidWithThePage() {
+        assertEquals(NotionSync.PageState.OPEN, stateFor("{\"properties\":{\"Status\":{\"select\":{\"name\":\"Nao aplicada\"}}}}"));
+        assertEquals(NotionSync.PageState.OPEN, stateFor("{\"properties\":{\"Status\":{\"select\":null}}}"));
+        assertEquals(NotionSync.PageState.APPLIED, stateFor("{\"properties\":{\"Status\":{\"select\":{\"name\":\"Apliquei\"}}}}"));
+        assertEquals(NotionSync.PageState.REMOVED, stateFor("{\"properties\":{\"Status\":{\"select\":{\"name\":\"Descartada\"}}}}"));
+        assertEquals(NotionSync.PageState.REMOVED, stateFor("{\"in_trash\":true}"));
+        assertEquals("GET", requests.get(0).method());
+        responseStatus.set(503);
+        assertEquals(NotionSync.PageState.UNKNOWN, stateFor("{}"));
+    }
+
+    @Test
+    void jobsWithoutNotionAreOpenAndMakeNoRequests() {
+        assertEquals(NotionSync.PageState.OPEN, NotionSync.readPage(http, apiBase, "secret", sampleJob()).state());
+        assertEquals(NotionSync.PageState.OPEN, NotionSync.readPage(http, apiBase, "", sampleJob().put("notion_page_id", "p")).state());
+        assertTrue(requests.isEmpty());
+    }
+
+    @Test
+    void attachesResumeInFourSteps(@TempDir Path dir) throws IOException {
+        Path pdf = Files.writeString(dir.resolve("Ana_Teste_1.pdf"), "%PDF-1.4 test");
+        responseBody = "{\"id\":\"upload-1\"}";
+        ObjectNode job = sampleJob().put("notion_page_id", "page-abc");
+
+        assertTrue(NotionSync.attachResume(http, apiBase, "secret", "db-1", job, pdf));
+
+        assertEquals(List.of("PATCH /v1/databases/db-1", "POST /v1/file_uploads", "POST /v1/file_uploads/upload-1/send",
+                "PATCH /v1/pages/page-abc"), requests.stream().map(r -> r.method() + " " + r.path()).toList());
+        assertTrue(Json.parse(requests.get(0).body()).at("/properties/Curriculo/files").isObject());
+        assertTrue(requests.get(2).headers().get("Content-Type").startsWith("multipart/form-data; boundary="));
+        assertTrue(requests.get(2).body().contains("name=\"file\"; filename=\"Ana_Teste_1.pdf\""));
+        assertTrue(requests.get(2).body().contains("%PDF-1.4 test"));
+        assertEquals("upload-1", Json.parse(requests.get(3).body()).at("/properties/Curriculo/files/0/file_upload/id").asText());
+
+        responseStatus.set(400);
+        assertFalse(NotionSync.attachResume(http, apiBase, "secret", "db-1", job, pdf));
+        assertEquals(5, requests.size());
     }
 
     private void handle(HttpExchange exchange) throws IOException {

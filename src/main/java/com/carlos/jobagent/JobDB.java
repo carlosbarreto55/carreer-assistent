@@ -83,7 +83,8 @@ public final class JobDB implements AutoCloseable {
             "CREATE TABLE IF NOT EXISTS question_jobs ("
                     + "question_key TEXT NOT NULL,"
                     + "job_uid TEXT NOT NULL,"
-                    + "PRIMARY KEY (question_key, job_uid))"
+                    + "PRIMARY KEY (question_key, job_uid))",
+            "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
     };
 
     private final Connection connection;
@@ -190,16 +191,22 @@ public final class JobDB implements AutoCloseable {
     }
 
     public ClaimResult claimNextReady(List<String> exclude, int dailyCap) {
-        List<String> skip = exclude == null ? List.of() : exclude;
+        return claim(() -> nextReady(false, exclude), dailyCap);
+    }
+
+    /** Claims one specific job, if it is still ready. */
+    public ClaimResult claimReady(String uid, int dailyCap) {
+        return claim(() -> queryOne("SELECT * FROM jobs WHERE status = 'ready' AND job_uid = ?", uid), dailyCap);
+    }
+
+    private ClaimResult claim(java.util.function.Supplier<ObjectNode> pick, int dailyCap) {
         setAutoCommit(false);
         try {
             if (countSentLast24h() >= dailyCap) {
                 commit();
                 return new ClaimResult(null, "daily_cap");
             }
-            String marks = String.join(",", java.util.Collections.nCopies(skip.size(), "?"));
-            ObjectNode row = queryOne("SELECT * FROM jobs WHERE status = 'ready' AND job_uid NOT IN (" + marks + ") "
-                    + "ORDER BY priority_bonus DESC, llm_score DESC, created_at DESC LIMIT 1", skip.toArray());
+            ObjectNode row = pick.get();
             if (row == null) {
                 commit();
                 return new ClaimResult(null, "empty");
@@ -226,6 +233,31 @@ public final class JobDB implements AutoCloseable {
         commit();
         if (changed > 0 && status.equals("needs_answer")) requeueAnsweredJobs();
         return changed > 0;
+    }
+
+    public List<ObjectNode> readyJobs() {
+        return query("SELECT * FROM jobs WHERE status = 'ready' "
+                + "ORDER BY priority_bonus DESC, llm_score DESC, created_at DESC");
+    }
+
+    /** Takes a job out of the queue without sending it. Does nothing if it was claimed meanwhile. */
+    public boolean closeReady(String uid, String status, String reason) {
+        return update("UPDATE jobs SET status = ?, skip_reason = ?, updated_at = ? "
+                + "WHERE job_uid = ? AND status = 'ready'", status, reason, now(), uid) > 0;
+    }
+
+    public void setNotionPage(String uid, String pageId) {
+        update("UPDATE jobs SET notion_page_id = ? WHERE job_uid = ?", pageId, uid);
+    }
+
+    public String getSetting(String key) {
+        ObjectNode row = queryOne("SELECT value FROM settings WHERE key = ?", key);
+        return row == null ? "" : row.get("value").asText();
+    }
+
+    public void putSetting(String key, String value) {
+        update("INSERT INTO settings (key, value) VALUES (?, ?) "
+                + "ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, value);
     }
 
     public ObjectNode getJob(String uid) {
@@ -262,6 +294,11 @@ public final class JobDB implements AutoCloseable {
                 + "GROUP BY q.question_key ORDER BY jobs DESC, q.created_at");
         for (ObjectNode row : rows) row.set("options", parseArray(row.get("options").asText()));
         return rows;
+    }
+
+    public List<String> questionOptions(String key) {
+        ObjectNode row = queryOne("SELECT options FROM form_questions WHERE question_key = ?", key);
+        return row == null ? List.of() : Json.strings(parseArray(row.get("options").asText()));
     }
 
     public int saveAnswer(String key, String answer) {

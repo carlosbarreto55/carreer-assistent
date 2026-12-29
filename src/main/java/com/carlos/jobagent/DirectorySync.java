@@ -66,6 +66,10 @@ public final class DirectorySync {
             }
         }
 
+        if (merged.values().stream().allMatch(List::isEmpty)) {
+            throw new IllegalStateException("No company list could be downloaded; keeping the current one");
+        }
+
         ObjectNode output = Json.obj();
         ATS_TYPES.forEach(ats -> output.set(ats, Json.stringArray(merged.get(ats))));
         try {
