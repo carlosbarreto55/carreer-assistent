@@ -191,3 +191,7 @@ O agendamento do Mac ainda precisa ser configurado separadamente.
 - `src/test/java/com/carlos/jobagent/`: testes JUnit e ATS falso.
 - `config/`: diretório ATS e exemplos de perfil e currículo-fonte; os arquivos reais não são versionados.
 - `data/`: banco SQLite, PDFs e screenshots, não versionados.
+
+## Licença
+
+Distribuído sob a licença [MIT](LICENSE).
