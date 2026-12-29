@@ -1,0 +1,4 @@
+# Allowlist: personal data, keys and local state never enter the build.
+*
+!pom.xml
+!src/main

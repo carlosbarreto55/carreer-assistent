@@ -21,5 +21,8 @@ data/ats_boards_cache.json
 /config/master_resume.yaml
 /docs/handoff*.md
 
+# SSH key and known_hosts used by the apply container
+/ssh/
+
 # External audited snapshot, reference only
 /third_party/ai-captcha-bypass/
