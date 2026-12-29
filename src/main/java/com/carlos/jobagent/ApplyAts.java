@@ -87,8 +87,14 @@ public final class ApplyAts {
     }
 
     public static Browser launch(Playwright playwright, boolean headless) {
-        try { return playwright.chromium().launch(new BrowserType.LaunchOptions().setChannel("chrome").setHeadless(headless)); }
-        catch (PlaywrightException e) { return playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(headless)); }
+        try { return playwright.chromium().launch(launchOptions(headless).setChannel("chrome")); }
+        catch (PlaywrightException e) { return playwright.chromium().launch(launchOptions(headless)); }
+    }
+
+    /** Playwright disables Chromium's sandbox by default; third-party pages must run inside it. */
+    static BrowserType.LaunchOptions launchOptions(boolean headless) {
+        boolean sandbox = !Env.get("CHROMIUM_SANDBOX", "true").equalsIgnoreCase("false");
+        return new BrowserType.LaunchOptions().setHeadless(headless).setChromiumSandbox(sandbox);
     }
 
     public static String formUrl(ObjectNode job) {

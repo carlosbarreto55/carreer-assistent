@@ -1,0 +1,46 @@
+# One image, two roles:
+#   server  finds, scores and prepares jobs; holds every API key.
+#   apply   opens third-party pages in a browser; never receives the API keys.
+x-hardening: &hardening
+  build: .
+  image: job-agent
+  init: true
+  cap_drop: [ALL]
+  pids_limit: 512
+
+services:
+  server:
+    <<: *hardening
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    env_file: .env
+    # Answers one bridge request per connection, only inside the Compose network.
+    entrypoint: ["socat", "-t", "300", "TCP-LISTEN:8787,fork,reuseaddr", "EXEC:java -jar /app/job-agent.jar bridge"]
+    volumes:
+      - ./config:/app/config:ro
+      - ./data:/app/data
+
+  # Started on demand: docker compose run --rm apply [--live] [--limit N]
+  apply:
+    <<: *hardening
+    profiles: [apply]
+    # Only unlocks chroot in the seccomp profile, for Chromium's sandbox. The non-root process never holds it.
+    cap_add: [SYS_CHROOT]
+    security_opt:
+      - no-new-privileges:true
+      # Docker's default profile plus user namespaces, which Chromium's sandbox needs.
+      - seccomp:./docker/seccomp-chromium.json
+    shm_size: 1g
+    mem_limit: 2g
+    environment:
+      JOB_BRIDGE_CMD: ${APPLY_BRIDGE_CMD:-socat -t 300 - TCP:server:8787}
+      CHROMIUM_SANDBOX: ${CHROMIUM_SANDBOX:-true}
+    entrypoint: ["java", "-jar", "/app/job-agent.jar", "apply", "--headless"]
+    volumes:
+      - ./config/profile.json:/app/config/profile.json:ro
+      - ./data/screenshots:/app/data/screenshots
+      - ./ssh:/ssh:ro
+
+networks:
+  default:
+    enable_ipv6: ${DOCKER_IPV6:-false}

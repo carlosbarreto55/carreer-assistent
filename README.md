@@ -65,6 +65,70 @@ Colunas necessárias:
 
 O leitor consulta somente `INBOX` e `[Gmail]/Spam`, com TLS validado e leitura sem alteração de flags. Exige SPF ou DKIM válido no mesmo bloco do domínio autorizado, assunto de candidatura, código recente, remetente do ATS, empresa e destinatário esperados. Entre várias mensagens, escolhe a mais recente.
 
+## Instalar com Docker
+
+Precisa apenas do Docker com Compose. A mesma imagem tem dois papéis:
+
+- **`server`**: busca, avalia e prepara as vagas. Guarda todas as chaves de API.
+- **`apply`**: abre os formulários no navegador. Não recebe as chaves de API; vê só o perfil, a pasta de screenshots e a pasta `ssh/`.
+
+Prepare os arquivos (nenhum deles vai para o Git nem para a imagem) e preencha-os conforme as seções 1 a 3:
+
+```bash
+cp -n .env.example .env
+cp -n config/profile.example.json config/profile.json
+cp -n config/master_resume.example.yaml config/master_resume.yaml
+mkdir -p data/screenshots ssh
+```
+
+No Linux, o container usa o UID 1000. Se o seu for outro, libere a escrita com `sudo chown -R 1000:1000 data`.
+
+### Tudo na mesma máquina
+
+```bash
+docker compose up -d --build server
+
+docker compose exec server java -jar /app/job-agent.jar sync-directory --max-per-ats 300
+docker compose exec server java -jar /app/job-agent.jar fetch
+docker compose exec server java -jar /app/job-agent.jar prepare --max-batch 5
+
+# Preenche formulários reais, sem enviar
+docker compose run --rm apply --limit 3
+
+# Envio real
+docker compose run --rm apply --live --limit 5
+```
+
+`docker compose up` nunca envia candidaturas: o `apply` só roda quando chamado. O `server` não abre portas para fora do Compose.
+
+### Server em outra máquina
+
+Use uma chave SSH que só consegue executar a ponte. Na máquina do `apply`:
+
+```bash
+ssh-keygen -t ed25519 -N '' -C job-agent-bridge -f ssh/id_ed25519
+ssh-keyscan SEU_IP_VPS > ssh/known_hosts   # confira a impressão digital antes de confiar
+```
+
+Na outra máquina, adicione a chave pública a `~/.ssh/authorized_keys`, em uma linha só. Com ela não dá para abrir terminal, copiar arquivos nem criar túneis:
+
+```text
+restrict,command="cd /opt/job-agent-vps && java -jar target/job-agent.jar bridge" ssh-ed25519 AAAA... job-agent-bridge
+```
+
+Se o `server` de lá também roda no Docker, troque o comando por `cd /opt/job-agent-vps && docker compose exec -T server java -jar /app/job-agent.jar bridge`.
+
+Depois defina `APPLY_BRIDGE_CMD` no `.env` (e `DOCKER_IPV6=true`, se ela só responde por IPv6). O modelo está em `.env.example`.
+
+### Isolamento e limites
+
+- Os containers rodam sem root e sem ganhar privilégios.
+- O sandbox do Chromium fica ligado. O perfil `docker/seccomp-chromium.json` é o [oficial do Playwright](https://github.com/microsoft/playwright/blob/v1.50.0/utils/docker/seccomp_profile.json) (Apache 2.0). Se o Chromium não abrir por causa das regras do seu Linux, `CHROMIUM_SANDBOX=false` desliga essa proteção.
+- O navegador do container não tem janela, então `--wait-person` só serve fora do Docker.
+- Se o computador dormir, os containers param junto.
+
+As seções 4 a 7 descrevem a instalação sem Docker.
+
 ## 4. Instalar na VPS
 
 No Mac, dentro do projeto, crie seu perfil e currículo a partir dos exemplos fictícios. Preencha somente fatos verdadeiros; os dois arquivos são ignorados pelo Git:
@@ -190,6 +254,7 @@ O agendamento do Mac ainda precisa ser configurado separadamente.
 - `src/main/java/com/carlos/jobagent/`: aplicação Java.
 - `src/test/java/com/carlos/jobagent/`: testes JUnit e ATS falso.
 - `config/`: diretório ATS e exemplos de perfil e currículo-fonte; os arquivos reais não são versionados.
+- `Dockerfile`, `docker-compose.yml`, `docker/`: imagem e papéis `server` e `apply`.
 - `data/`: banco SQLite, PDFs e screenshots, não versionados.
 
 ## Licença
