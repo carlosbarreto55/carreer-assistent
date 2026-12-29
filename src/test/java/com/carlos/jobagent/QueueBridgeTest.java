@@ -217,8 +217,13 @@ class QueueBridgeTest {
     }
 
     private ObjectNode claimNext(java.util.Map<String, NotionSync.PageState> states) {
+        return claimNext(states, "");
+    }
+
+    private ObjectNode claimNext(java.util.Map<String, NotionSync.PageState> states, String closed) {
         return QueueBridge.opNext(db, Json.obj().put("op", "next").put("claim", true),
-                job -> new NotionSync.Page(states.getOrDefault(Json.text(job, "job_uid"), NotionSync.PageState.OPEN), false));
+                job -> new NotionSync.Page(states.getOrDefault(Json.text(job, "job_uid"), NotionSync.PageState.OPEN), false),
+                job -> Json.text(job, "job_uid").equals(closed));
     }
 
     @Test
@@ -234,6 +239,15 @@ class QueueBridgeTest {
         assertEquals("manual", db.getJob(byHand).get("skip_reason").asText());
         assertEquals("dropped", db.getJob(removed).get("status").asText());
         assertEquals("submitting", db.getJob(open).get("status").asText());
+    }
+
+    @Test
+    void jobClosedByTheCompanyIsNeverHandedOut() {
+        String open = addReady();
+        String closed = addReady();
+        assertEquals(open, claimNext(java.util.Map.of(), closed).at("/job/job_uid").asText());
+        assertEquals("dropped", db.getJob(closed).get("status").asText());
+        assertEquals("closed", db.getJob(closed).get("skip_reason").asText());
     }
 
     @Test

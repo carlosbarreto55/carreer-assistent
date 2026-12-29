@@ -102,21 +102,9 @@ public final class JobFetcher {
         Semaphore semaphore = new Semaphore(CONCURRENCY);
         List<CompletableFuture<List<ObjectNode>>> tasks = new ArrayList<>();
 
-        for (String slug : boards.get("greenhouse")) {
-            tasks.add(fetchBatch(client, endpoints.greenhouse().apply(slug), Duration.ofSeconds(15), semaphore,
-                    payload -> parseGreenhouse(payload, slug)));
-        }
-        for (String slug : boards.get("lever")) {
-            tasks.add(fetchBatch(client, endpoints.lever().apply(slug), Duration.ofSeconds(15), semaphore,
-                    payload -> parseLever(payload, slug)));
-        }
-        for (String slug : boards.get("ashby")) {
-            tasks.add(fetchBatch(client, endpoints.ashby().apply(slug), Duration.ofSeconds(15), semaphore,
-                    payload -> parseAshby(payload, slug)));
-        }
-        for (String slug : boards.get("workable")) {
-            tasks.add(fetchBatch(client, endpoints.workable().apply(slug), Duration.ofSeconds(15), semaphore,
-                    payload -> parseWorkable(payload, slug)));
+        Map<String, CompletableFuture<List<ObjectNode>>> listings = new LinkedHashMap<>();
+        for (String ats : ATS_TYPES) {
+            for (String slug : boards.get(ats)) listings.put(ats + ":" + slug, fetchListing(client, endpoints, ats, slug, semaphore));
         }
         if (includePublicBoards) {
             tasks.add(fetchRemotiveAsync(client, endpoints.remotive(), null));
@@ -124,15 +112,22 @@ public final class JobFetcher {
             tasks.add(fetchArbeitnowAsync(client, endpoints.arbeitnow(), null));
         }
 
-        CompletableFuture.allOf(tasks.toArray(CompletableFuture[]::new)).join();
         List<ObjectNode> rawJobs = new ArrayList<>();
+        for (CompletableFuture<List<ObjectNode>> listing : listings.values()) {
+            if (listing.join() != null) rawJobs.addAll(listing.join());
+        }
         for (CompletableFuture<List<ObjectNode>> task : tasks) rawJobs.addAll(task.join());
         rawJobs.addAll(loadOpenJobsLocalExports(openJobsDir));
 
         int inserted = 0;
         int matched = 0;
+        int closed = 0;
         Map<String, Integer> skippedReasons = new HashMap<>();
         try (JobDB db = new JobDB(root.resolve("data/jobs.db"))) {
+            for (ObjectNode job : db.unsentJobs()) {
+                CompletableFuture<List<ObjectNode>> listing = listings.get(Json.text(job, "source"));
+                if (listing != null && isMissing(job, listing.join()) && QueueBridge.dropClosed(db, job, NotionSync::readPage)) closed++;
+            }
             for (ObjectNode job : rawJobs) {
                 ObjectNode verdict = Filters.evaluateJobDeterministically(
                         Json.text(job, "title"), Json.text(job, "location"), Json.text(job, "description"),
@@ -155,7 +150,45 @@ public final class JobFetcher {
         stats.put("raw_fetched", rawJobs.size());
         stats.put("matched_filter", matched);
         stats.put("newly_inserted", inserted);
+        stats.put("closed", closed);
         return stats;
+    }
+
+    /** True only when the company's own board answers and no longer lists the job. */
+    static boolean isClosed(ObjectNode job) {
+        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15))
+                .followRedirects(HttpClient.Redirect.NORMAL).build();
+        return isClosed(client, DEFAULT_ENDPOINTS, job);
+    }
+
+    static boolean isClosed(HttpClient client, Endpoints endpoints, ObjectNode job) {
+        String[] source = Json.text(job, "source").split(":", 2);
+        if (source.length < 2 || !ATS_TYPES.contains(source[0])) return false;
+        return isMissing(job, fetchListing(client, endpoints, source[0], source[1], null).join());
+    }
+
+    private static boolean isMissing(ObjectNode job, List<ObjectNode> listing) {
+        String url = Json.text(job, "apply_url");
+        return listing != null && listing.stream().noneMatch(listed -> Json.text(listed, "apply_url").equals(url));
+    }
+
+    /** All jobs on a company's board, or null when the site failed or sent something that is not a job list. */
+    private static CompletableFuture<List<ObjectNode>> fetchListing(
+            HttpClient client, Endpoints endpoints, String ats, String slug, Semaphore semaphore) {
+        Function<JsonNode, List<ObjectNode>> parser = switch (ats) {
+            case "greenhouse" -> payload -> parseGreenhouse(payload, slug);
+            case "lever" -> payload -> parseLever(payload, slug);
+            case "ashby" -> payload -> parseAshby(payload, slug);
+            default -> payload -> parseWorkable(payload, slug);
+        };
+        URI uri = (switch (ats) {
+            case "greenhouse" -> endpoints.greenhouse();
+            case "lever" -> endpoints.lever();
+            case "ashby" -> endpoints.ashby();
+            default -> endpoints.workable();
+        }).apply(slug);
+        return fetch(client, uri, Duration.ofSeconds(15), semaphore,
+                payload -> payload.isArray() || payload.path("jobs").isArray() ? parser.apply(payload) : null);
     }
 
     static List<ObjectNode> fetchGreenhouse(HttpClient client, String slug, URI uri) {
@@ -367,12 +400,19 @@ public final class JobFetcher {
     private static CompletableFuture<List<ObjectNode>> fetchBatch(
             HttpClient client, URI uri, Duration timeout, Semaphore semaphore,
             Function<JsonNode, List<ObjectNode>> parser) {
+        return fetch(client, uri, timeout, semaphore, parser).thenApply(jobs -> jobs == null ? List.of() : jobs);
+    }
+
+    /** Completes with null when the request fails. */
+    private static CompletableFuture<List<ObjectNode>> fetch(
+            HttpClient client, URI uri, Duration timeout, Semaphore semaphore,
+            Function<JsonNode, List<ObjectNode>> parser) {
         // Wait here, not in the common pool: HttpClient needs that pool to finish requests and free permits.
         if (semaphore != null) semaphore.acquireUninterruptibly();
         CompletableFuture<JsonNode> request = getJson(client, uri, timeout);
         if (semaphore != null) request = request.whenComplete((ignored, error) -> semaphore.release());
-        return request.thenApply(payload -> payload == null ? List.<ObjectNode>of() : parser.apply(payload))
-                .exceptionally(error -> List.of());
+        return request.thenApply(payload -> payload == null ? null : parser.apply(payload))
+                .exceptionally(error -> null);
     }
 
     private static CompletableFuture<JsonNode> getJson(HttpClient client, URI uri, Duration timeout) {

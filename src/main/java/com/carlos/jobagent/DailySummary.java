@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /** End-of-day report: jobs still in the queue are flagged in Notion and sent with their PDFs. They stay queued. */
 final class DailySummary {
@@ -40,11 +41,13 @@ final class DailySummary {
     }
 
     /** Returns false when the summary was not delivered and should be tried again. */
-    static boolean run(JobDB db, Telegram telegram, Notion notion, int hours) throws InterruptedException {
+    static boolean run(JobDB db, Telegram telegram, Notion notion, Predicate<ObjectNode> isClosed, int hours) throws InterruptedException {
         for (ObjectNode job : db.readyJobs()) {
             NotionSync.Page page = QueueBridge.syncWithNotion(db, job, notion::read);
             boolean stillReady = Json.text(db.getJob(Json.text(job, "job_uid")), "status").equals("ready");
-            if (page.state() == NotionSync.PageState.OPEN && stillReady) notion.flagNotApplied(db, job, page.hasResume());
+            if (page.state() != NotionSync.PageState.OPEN || !stillReady) continue;
+            if (isClosed.test(job)) QueueBridge.dropClosed(db, job, notion::read);
+            else notion.flagNotApplied(db, job, page.hasResume());
         }
         String message = message(db, hours);
         if (telegram == null) {
