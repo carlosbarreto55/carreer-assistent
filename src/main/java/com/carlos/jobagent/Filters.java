@@ -19,11 +19,11 @@ public final class Filters {
     private static final Pattern STACK_RE = Pattern.compile(
             "\\b(java|spring\\s*boot|spring\\s*webflux|kotlin|jvm)\\b", REGEX_FLAGS);
     private static final Pattern BACKEND_TITLE_RE = Pattern.compile(
-            "\\b(back[\\s\\-]?end|software\\s+engineer|software\\s+developer|java|kotlin|jvm|desenvolvedor|"
-                    + "engenheir[oa]\\s+de\\s+software|systems\\s+engineer|platform\\s+engineer|api\\s+engineer)\\b",
+            "\\b(back[\\s\\-]?end|software\\s+engineer|software\\s+developer|java|kotlin|jvm|desenvolvedora?|"
+                    + "engenheir[oa](?:\\(a\\))?\\s+de\\s+software|systems\\s+engineer|platform\\s+engineer|api\\s+engineer)\\b",
             REGEX_FLAGS);
     private static final Pattern EXCLUDED_TITLE_RE = Pattern.compile(
-            "\\b(senior|sr\\.?|sênior|staff|principal|lead|tech\\s+lead|architect|manager|director|head\\s+of|vp|"
+            "\\b(senior|sr\\.?|sênior|especialista|staff|principal|lead|tech\\s+lead|architect|manager|director|head\\s+of|vp|"
                     + "intern|internship|est[aá]gio|estagi[aá]ri[oa]|trainee|front[\\s\\-]?end|frontend|ios|swift|"
                     + "android\\s+developer|mobile\\s+engineer|qa\\b|quality\\s+assurance|sdet|data\\s+scientist|"
                     + "data\\s+analyst|product\\s+manager|designer|devops\\s+only|sales|recruiter|account\\s+executive)\\b",
@@ -60,7 +60,8 @@ public final class Filters {
             "(\\b(usd|eur|gbp)\\b|us\\$|\\$\\s?\\d{2,3}[,\\.]?\\d{3}|\\$\\s?\\d{2,3}k|€\\s?\\d{2,3}|£\\s?\\d{2,3})",
             REGEX_FLAGS);
     private static final Pattern DESCRIPTION_REMOTE_RE = Pattern.compile(
-            "\\b(100%\\s*remote|fully\\s+remote|remote[\\s\\-]?first|trabalho\\s+remoto|vaga\\s+remota)\\b",
+            "\\b(100%\\s*remot[eoa]|fully\\s+remote|remote[\\s\\-]?first|modelo\\s+(?:de\\s+trabalho\\s+)?remoto|"
+                    + "trabalho\\s+remoto|vaga\\s+remota)\\b",
             REGEX_FLAGS);
     private static final Pattern FIVE_PLUS_YEARS_RE = Pattern.compile("\\b(5\\+|6\\+|7\\+|8\\+)\\s*years\\b", REGEX_FLAGS);
     private static final Pattern HIDDEN_SENIOR_RE = Pattern.compile(
