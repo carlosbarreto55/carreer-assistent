@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 public final class PrepareJobs {
     private PrepareJobs() {}
@@ -16,12 +17,19 @@ public final class PrepareJobs {
             profile = (ObjectNode) Json.MAPPER.readTree(Files.readString(Path.of(Env.get("PROFILE_PATH", "config/profile.json"))));
             resume = ResumeBuilder.loadMasterResume(Path.of("config/master_resume.yaml"));
         } catch (Exception e) { throw new IllegalStateException(e); }
+        List<String> skippedGroups = Json.strings(profile.at("/targeting/skip_affirmative_for"));
+        Filters.isReservedForAny(skippedGroups, ""); // A typo in the profile must stop here, not fail every job.
         ObjectNode stats = Json.obj().put("ready", 0).put("rejected", 0).put("failed", 0);
         JobDB db = new JobDB(Path.of(Env.get("JOB_DB_PATH", "data/jobs.db")));
         try {
             for (ObjectNode job : db.fetchCandidates(maxBatch)) {
                 String uid = Json.text(job, "job_uid");
                 try {
+                    if (Filters.isReservedForAny(skippedGroups, Json.text(job, "title"))) {
+                        db.updateJobResult(uid, Json.obj().put("status", "rejected").put("skip_reason", "affirmative_job"));
+                        stats.put("rejected", stats.get("rejected").asInt() + 1);
+                        continue;
+                    }
                     ObjectNode verdict = LlmClient.scoreJobWithLlm(job, profile, resume);
                     boolean fits = Json.bool(verdict, "should_apply", false) && Json.number(verdict, "score", 0) >= minScore;
                     if (!fits) {

@@ -223,4 +223,25 @@ class FiltersTest {
                 "https://job-boards.greenhouse.io/acme/jobs/1", "greenhouse", true);
         assertEquals(accepted, verdict.get("accepted").asBoolean(), verdict.toString());
     }
+
+    @ParameterizedTest
+    @CsvSource({
+            "Grupo QuintoAndar | Software Engineer - All Levels (Affirmative for PwD), pwd, true",
+            "Engenheiro(a) de Software Júnior | Vaga exclusiva para Pessoa com Deficiência, pwd, true",
+            "Desenvolvedor Java (exclusiva PCD), pwd, true",
+            "Desenvolvedor Java (vaga também para PCD), pwd, false",
+            "Backend Software Engineer - Vaga afirmativa para mulheres, women, true",
+            "Backend Engineer (Women's Health), women, false",
+            "Backend Software Engineer - Vaga afirmativa para mulheres, pwd, false",
+            "Backend Software Engineer, women, false"
+    })
+    void recognizesJobsReservedForAGroup(String title, String group, boolean reserved) {
+        assertEquals(reserved, Filters.isReservedForAny(java.util.List.of(group), title));
+        assertFalse(Filters.isReservedForAny(java.util.List.of(), title));
+    }
+
+    @Test
+    void unknownAffirmativeGroupIsAnError() {
+        assertThrows(IllegalArgumentException.class, () -> Filters.isReservedForAny(java.util.List.of("woman"), ""));
+    }
 }
