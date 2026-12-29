@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 public final class QueueBridge {
@@ -59,7 +60,7 @@ public final class QueueBridge {
     public static ObjectNode handle(ObjectNode request, JobDB db, AnswerFn answerFn, EmailCodeProvider emailProvider) {
         String op = Json.text(request, "op");
         return switch (op) {
-            case "next" -> opNext(db, request);
+            case "next" -> opNext(db, request, NotionSync::readPage);
             case "answer" -> opAnswer(db, request, answerFn);
             case "email_code" -> opEmailCode(db, request, emailProvider);
             case "report" -> opReport(db, request);
@@ -67,15 +68,28 @@ public final class QueueBridge {
         };
     }
 
-    private static ObjectNode opNext(JobDB db, ObjectNode request) {
+    static ObjectNode opNext(JobDB db, ObjectNode request, Function<ObjectNode, NotionSync.Page> notion) {
         for (ObjectNode job : db.expireStaleClaims()) NotionSync.updateJobStatus(job, "unconfirmed");
         int cap = Env.integer("MAX_DAILY_APPLICATIONS", 15);
         boolean claim = Json.bool(request, "claim", false);
         List<String> exclude = Json.strings(request.get("exclude"));
+        if (claim && isPaused(db)) return jobReply(null, "paused");
+        if (claim && db.countSentLast24h() >= cap) return jobReply(null, "daily_cap");
+        boolean notionUnavailable = false;
         while (true) {
-            JobDB.ClaimResult claimed = claim ? db.claimNextReady(exclude, cap) : null;
-            ObjectNode job = claim ? claimed.job() : db.nextReady(false, exclude);
-            if (job == null) return jobReply(null, claim ? claimed.reason() : "empty");
+            ObjectNode job = db.nextReady(false, exclude);
+            if (job == null) return jobReply(null, notionUnavailable ? "notion_unavailable" : "empty");
+            if (claim) {
+                NotionSync.PageState state = syncWithNotion(db, job, notion).state();
+                if (state == NotionSync.PageState.UNKNOWN) {
+                    notionUnavailable = true;
+                    exclude.add(job.get("job_uid").asText());
+                }
+                if (state != NotionSync.PageState.OPEN) continue;
+                JobDB.ClaimResult claimed = db.claimReady(job.get("job_uid").asText(), cap);
+                if (claimed.reason().equals("daily_cap")) return jobReply(null, "daily_cap");
+                if (claimed.job() == null) continue;
+            }
             Path pdf = Path.of(Json.text(job, "resume_pdf_path"));
             if (!Files.isRegularFile(pdf)) {
                 db.updateJobResult(job.get("job_uid").asText(),
@@ -92,6 +106,17 @@ public final class QueueBridge {
             }
             return jobReply(reply, "ok");
         }
+    }
+
+    static boolean isPaused(JobDB db) { return db.getSetting("paused").equals("1"); }
+
+    /** The user can apply by hand or give up on a job in Notion; either one takes it out of the queue. */
+    static NotionSync.Page syncWithNotion(JobDB db, ObjectNode job, Function<ObjectNode, NotionSync.Page> notion) {
+        NotionSync.Page page = notion.apply(job);
+        String uid = job.get("job_uid").asText();
+        if (page.state() == NotionSync.PageState.APPLIED) db.closeReady(uid, "applied", "manual");
+        if (page.state() == NotionSync.PageState.REMOVED) db.closeReady(uid, "dropped", "removed_in_notion");
+        return page;
     }
 
     private static ObjectNode opAnswer(JobDB db, ObjectNode request, AnswerFn answerFn) {
