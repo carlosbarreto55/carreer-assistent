@@ -10,12 +10,13 @@ public final class Main {
 
     public static void main(String[] args) throws Exception {
         if (args.length == 0) {
-            System.err.println("Usage: fetch | prepare | apply | bridge | resume | sync-directory | telegram [options]");
+            System.err.println("Usage: serve | fetch | prepare | apply | bridge | resume | sync-directory | telegram [options]");
             System.exit(2);
         }
         Env.load(Path.of("."));
         String[] rest = java.util.Arrays.copyOfRange(args, 1, args.length);
         switch (args[0]) {
+            case "serve" -> Autopilot.main();
             case "fetch" -> {
                 Integer limit = hasOption(rest, "--limit-per-ats") ? Integer.parseInt(option(rest, "--limit-per-ats", "0")) : null;
                 System.out.println(Json.pretty(JobFetcher.runFetch(limit, !List.of(rest).contains("--no-public-boards"))));
