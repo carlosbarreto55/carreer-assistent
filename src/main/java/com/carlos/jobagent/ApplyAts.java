@@ -114,7 +114,7 @@ public final class ApplyAts {
         Path temp = null;
         try {
             temp = Files.createTempDirectory("job-agent-resume");
-            Path resume = temp.resolve("Carlos_Barreto_Resume.pdf");
+            Path resume = temp.resolve(ResumeBuilder.fileStem(Json.text(personal, "full_name")) + "_Resume.pdf");
             Files.write(resume, Base64.getDecoder().decode(Json.text(job, "resume_b64")));
             FormFiller.AskFn ask = questions -> {
                 ObjectNode request = Json.obj().put("op", "answer").put("job_uid", Json.text(job, "job_uid"));

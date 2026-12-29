@@ -240,7 +240,7 @@ O teste sem `--live` abre sites reais e anexa o currículo; alguns sites podem r
 ```bash
 java -jar target/job-agent.jar resume \
   --track backend_general \
-  --out data/resumes/Carlos_Barreto_Backend.pdf
+  --out data/resumes/Ana_Teste_Backend.pdf
 ```
 
 ### Perguntas pendentes

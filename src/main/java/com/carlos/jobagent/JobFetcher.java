@@ -26,7 +26,7 @@ import java.util.function.Function;
 
 public final class JobFetcher {
     private static final Path ROOT = Path.of("").toAbsolutePath();
-    private static final String USER_AGENT = "Mozilla/5.0 (compatible; CareerAgentBot/1.0; +https://github.com/carlosbarreto55)";
+    private static final String USER_AGENT = "Mozilla/5.0 (compatible; CareerAgentBot/1.0; +https://github.com/carlosbarreto55/carreer-assistent)";
     private static final int CONCURRENCY = 20;
     private static final List<String> ATS_TYPES = List.of("greenhouse", "lever", "ashby", "workable");
     private static final Endpoints DEFAULT_ENDPOINTS = defaultEndpoints();

@@ -33,6 +33,18 @@ class ResumeBuilderTest {
     }
 
     @Test
+    void fileStemComesFromTheCandidateName() {
+        assertEquals("Ana_Teste", ResumeBuilder.fileStem("Ana Teste"));
+        assertEquals("Jose_da_Conceicao", ResumeBuilder.fileStem(" José da Conceição "));
+        assertEquals("a_b", ResumeBuilder.fileStem("../a/b"));
+        assertEquals("Candidate", ResumeBuilder.fileStem(""));
+
+        ObjectNode resume = Json.obj();
+        resume.putObject("header").put("name", "Ana Teste");
+        assertEquals(Path.of("data/resumes/Ana_Teste_abc.pdf"), ResumeBuilder.defaultPdfPath(resume, "abc"));
+    }
+
+    @Test
     void selectsBulletsByWeightedTagsWithoutChangingTieOrder() {
         ArrayNode bullets = Json.array();
         addBullet(bullets, "backend", "backend");

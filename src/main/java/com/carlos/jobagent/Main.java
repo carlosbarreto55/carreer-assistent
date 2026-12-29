@@ -26,7 +26,7 @@ public final class Main {
             case "bridge" -> QueueBridge.main(rest);
             case "resume" -> {
                 ObjectNode resume = ResumeBuilder.loadMasterResume(Path.of("config/master_resume.yaml"));
-                Path out = ResumeBuilder.buildPdfSync(Path.of(option(rest, "--out", "data/resumes/Carlos_Barreto_Backend.pdf")),
+                Path out = ResumeBuilder.buildPdfSync(Path.of(option(rest, "--out", ResumeBuilder.defaultPdfPath(resume, "Backend").toString())),
                     option(rest, "--track", "backend_general"), option(rest, "--headline", null), resume);
                 System.out.println("Generated resume PDF: " + out);
             }
