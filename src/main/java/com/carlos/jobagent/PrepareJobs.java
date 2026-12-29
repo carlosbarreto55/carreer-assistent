@@ -37,6 +37,9 @@ public final class PrepareJobs {
                         .put("llm_score", Json.number(verdict, "score", 0)).put("llm_reason", Json.text(verdict, "reason"))
                         .put("resume_pdf_path", pdf.toString()).put("notion_page_id", pageId == null ? "" : pageId));
                     stats.put("ready", stats.get("ready").asInt() + 1);
+                } catch (LlmClient.Unavailable e) {
+                    System.err.println("[prepare] stopped, remaining jobs stay in line: " + e.getMessage());
+                    break;
                 } catch (Exception e) {
                     db.updateJobResult(uid, Json.obj().put("status", "failed").put("skip_reason", "prepare:" + e.getMessage().substring(0, Math.min(150, e.getMessage().length()))));
                     stats.put("failed", stats.get("failed").asInt() + 1);

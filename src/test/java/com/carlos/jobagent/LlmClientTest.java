@@ -23,7 +23,8 @@ class LlmClientTest {
     private HttpServer server;
     private String baseUrl;
     private final List<RecordedRequest> requests = new ArrayList<>();
-    private final AtomicReference<String> response = new AtomicReference<>();
+    private final AtomicReference<String> response = new AtomicReference<>("{}");
+    private final java.util.concurrent.atomic.AtomicInteger responseStatus = new java.util.concurrent.atomic.AtomicInteger(200);
 
     @BeforeEach
     void startServer() throws IOException {
@@ -173,6 +174,18 @@ class LlmClientTest {
         assertTrue(error.getMessage().contains("bad request"));
     }
 
+    @Test
+    void providerProblemsAreToldApartFromBadRequests() {
+        LlmClient client = new LlmClient(baseUrl, "key", "session");
+        for (int code : new int[]{401, 402, 429, 503}) {
+            responseStatus.set(code);
+            assertThrows(LlmClient.Unavailable.class, () -> client.scoreJobWithLlm(sampleJob(), Json.obj(), sampleResume(), "model"));
+        }
+        responseStatus.set(400);
+        var error = assertThrows(IllegalStateException.class, () -> client.scoreJobWithLlm(sampleJob(), Json.obj(), sampleResume(), "model"));
+        assertFalse(error instanceof LlmClient.Unavailable);
+    }
+
     private void respondWithContent(String content) throws Exception {
         ObjectNode completion = Json.obj();
         completion.putObject("choices").put("ignored", true);
@@ -188,7 +201,7 @@ class LlmClientTest {
         requests.add(new RecordedRequest(requestBody, headers));
         byte[] bytes = response.get().getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json");
-        exchange.sendResponseHeaders(200, bytes.length);
+        exchange.sendResponseHeaders(responseStatus.get(), bytes.length);
         exchange.getResponseBody().write(bytes);
         exchange.close();
     }
