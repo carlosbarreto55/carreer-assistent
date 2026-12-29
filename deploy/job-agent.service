@@ -1,0 +1,22 @@
+# Runs the server side without Docker. Install:
+#   sudo cp deploy/job-agent.service /etc/systemd/system/ && sudo systemctl enable --now job-agent
+[Unit]
+Description=Job agent: finds and prepares jobs, daily summary, Telegram commands
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/job-agent-vps
+Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/job-agent-vps/.playwright
+Environment=PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+ExecStart=/usr/bin/java -jar target/job-agent.jar serve
+Restart=always
+RestartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/job-agent-vps/data
+
+[Install]
+WantedBy=multi-user.target

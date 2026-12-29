@@ -1,6 +1,7 @@
 # One image, two roles:
 #   server  finds, scores and prepares jobs; holds every API key.
 #   apply   opens third-party pages in a browser; never receives the API keys.
+# "autopilot" and "apply-auto" run each role on a schedule. Only apply and apply-auto can submit.
 x-hardening: &hardening
   build: .
   image: job-agent
@@ -9,7 +10,7 @@ x-hardening: &hardening
   pids_limit: 512
 
 services:
-  server:
+  server: &server
     <<: *hardening
     restart: unless-stopped
     security_opt: ["no-new-privileges:true"]
@@ -20,8 +21,13 @@ services:
       - ./config:/app/config:ro
       - ./data:/app/data
 
+  # Finds and prepares jobs every 3 hours, sends the daily summary and answers Telegram.
+  autopilot:
+    <<: *server
+    entrypoint: ["java", "-jar", "/app/job-agent.jar", "serve"]
+
   # Started on demand: docker compose run --rm apply [--live] [--limit N]
-  apply:
+  apply: &apply
     <<: *hardening
     profiles: [apply]
     # Only unlocks chroot in the seccomp profile, for Chromium's sandbox. The non-root process never holds it.
@@ -40,6 +46,13 @@ services:
       - ./config/profile.json:/app/config/profile.json:ro
       - ./data/screenshots:/app/data/screenshots
       - ./ssh:/ssh:ro
+
+  # SUBMITS REAL APPLICATIONS every 30 minutes: docker compose --profile auto up -d apply-auto
+  apply-auto:
+    <<: *apply
+    profiles: [auto]
+    restart: unless-stopped
+    entrypoint: ["java", "-jar", "/app/job-agent.jar", "apply", "--headless", "--live", "--every", "30"]
 
 networks:
   default:
