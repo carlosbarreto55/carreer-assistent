@@ -69,7 +69,19 @@
     "postman",
     "snyk",
     "wiz",
-    "crowdstrike"
+    "crowdstrike",
+    "ifoodcarreiras",
+    "inter",
+    "c6bank",
+    "xpinc",
+    "ebanx",
+    "jusbrasil",
+    "clara",
+    "sezzle",
+    "caylent",
+    "arcoeducacao",
+    "incognia",
+    "wildlifestudios"
   ],
   "lever": [
     "netflix",
@@ -105,7 +117,12 @@
     "pipefy",
     "rdstation",
     "wildlifestudios",
-    "loggi"
+    "loggi",
+    "ciandt",
+    "swile",
+    "loadsmart",
+    "flashapp",
+    "starkbank"
   ],
   "ashby": [
     "ramp",
@@ -144,7 +161,11 @@
     "pinecone",
     "weaviate",
     "qdrant",
-    "langchain"
+    "langchain",
+    "nubank",
+    "truelogic",
+    "addi",
+    "belvo"
   ],
   "workable": [
     "bairesdev",
