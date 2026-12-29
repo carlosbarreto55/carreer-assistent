@@ -367,23 +367,10 @@ public final class JobFetcher {
     private static CompletableFuture<List<ObjectNode>> fetchBatch(
             HttpClient client, URI uri, Duration timeout, Semaphore semaphore,
             Function<JsonNode, List<ObjectNode>> parser) {
-        CompletableFuture<JsonNode> request;
-        if (semaphore == null) {
-            request = getJson(client, uri, timeout);
-        } else {
-            request = CompletableFuture.supplyAsync(() -> {
-                        try {
-                            semaphore.acquire();
-                            return true;
-                        } catch (InterruptedException e) {
-                            Thread.currentThread().interrupt();
-                            return false;
-                        }
-                    })
-                    .thenCompose(acquired -> acquired
-                            ? getJson(client, uri, timeout).whenComplete((ignored, error) -> semaphore.release())
-                            : CompletableFuture.completedFuture(null));
-        }
+        // Wait here, not in the common pool: HttpClient needs that pool to finish requests and free permits.
+        if (semaphore != null) semaphore.acquireUninterruptibly();
+        CompletableFuture<JsonNode> request = getJson(client, uri, timeout);
+        if (semaphore != null) request = request.whenComplete((ignored, error) -> semaphore.release());
         return request.thenApply(payload -> payload == null ? List.<ObjectNode>of() : parser.apply(payload))
                 .exceptionally(error -> List.of());
     }
@@ -395,6 +382,8 @@ public final class JobFetcher {
                 .GET()
                 .build();
         return client.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+                // The request timeout stops at the headers; this one also covers a stalled body.
+                .orTimeout(timeout.toSeconds() * 2, java.util.concurrent.TimeUnit.SECONDS)
                 .thenApply(response -> {
                     if (response.statusCode() != 200) return null;
                     try {
