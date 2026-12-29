@@ -67,6 +67,11 @@ public final class Filters {
     private static final Pattern HIDDEN_SENIOR_RE = Pattern.compile(
             "\\b([6-9]|1[0-5])\\+?\\s*(years?|anos)\\s+(of\\s+)?(experience|experi[eê]ncia)", REGEX_FLAGS);
 
+    private static final Map<String, Pattern> AFFIRMATIVE_TITLES = Map.of(
+            "pwd", Pattern.compile("\\b(pcds?|pwds?|defici[eê]ncia|disabilit(?:y|ies)|disabled)\\b", REGEX_FLAGS),
+            "women", Pattern.compile("\\b(mulher(?:es)?|for\\s+women|women\\s+(?:only|applicants))\\b", REGEX_FLAGS));
+    private static final Pattern OPEN_TO_ALL_RE = Pattern.compile("\\b(tamb[eé]m|inclusive|also)\\b", REGEX_FLAGS);
+
     private static final Map<String, List<String>> SUPPORTED_ATS_DOMAINS = new LinkedHashMap<>();
 
     static {
@@ -77,6 +82,16 @@ public final class Filters {
     }
 
     private Filters() {}
+
+    /** Is the job reserved, by its title, for one of the groups the user is not part of? */
+    static boolean isReservedForAny(List<String> groups, String title) {
+        for (String group : groups) {
+            Pattern pattern = AFFIRMATIVE_TITLES.get(group);
+            if (pattern == null) throw new IllegalArgumentException("skip_affirmative_for: unknown group " + group);
+            if (pattern.matcher(title).find() && !OPEN_TO_ALL_RE.matcher(title).find()) return true;
+        }
+        return false;
+    }
 
     public static String detectAtsFromUrl(String url) {
         try {

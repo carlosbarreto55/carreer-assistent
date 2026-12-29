@@ -162,6 +162,8 @@ cp -n config/profile.example.json config/profile.json
 cp -n config/master_resume.example.yaml config/master_resume.yaml
 ```
 
+Para pular vagas afirmativas de grupos dos quais você não faz parte, liste-os em `targeting.skip_affirmative_for` no perfil: `"pwd"` (pessoas com deficiência) e `"women"` (mulheres). O padrão é não pular nenhuma. A checagem usa só o título da vaga.
+
 Depois copie o projeto:
 
 ```bash

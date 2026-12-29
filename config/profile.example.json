@@ -20,7 +20,8 @@
     "primary_stack": ["Java", "Spring Boot", "Kotlin"],
     "remote_only": true,
     "remote_disclosure_rule": "NEVER mention remote-only requirement in cover letters, summaries, or open-ended answers UNLESS the application form explicitly asks about work arrangement or location flexibility.",
-    "accepted_geographies": ["Any country, if the job is remote"]
+    "accepted_geographies": ["Any country, if the job is remote"],
+    "skip_affirmative_for": []
   },
   "application_defaults": {
     "years_of_experience": "3",
