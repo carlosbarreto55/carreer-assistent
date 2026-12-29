@@ -208,4 +208,19 @@ class FiltersTest {
         assertTrue(junior.get("accepted").asBoolean());
         assertEquals("junior", junior.get("detected_level").asText());
     }
+
+    @ParameterizedTest
+    @CsvSource({
+            "Pessoa Desenvolvedora Back-end Pleno, Modelo de trabalho 100% remoto, true",
+            "Pessoa Desenvolvedora Java, Atuação 100% remota, true",
+            "Engenheiro(a) de Software Júnior, Modelo remoto, true",
+            "Engenheira de Software Pleno, Vaga remota, true",
+            "Pessoa Desenvolvedora Especialista Java, Modelo remoto, false",
+            "Pessoa Desenvolvedora Java, Modelo 100% presencial em São Paulo, false"
+    })
+    void readsPortuguesePostings(String title, String workModel, boolean accepted) {
+        ObjectNode verdict = Filters.evaluateJobDeterministically(title, "Brasil", "Java e Spring Boot. " + workModel,
+                "https://job-boards.greenhouse.io/acme/jobs/1", "greenhouse", true);
+        assertEquals(accepted, verdict.get("accepted").asBoolean(), verdict.toString());
+    }
 }
