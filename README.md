@@ -34,7 +34,7 @@ Crie uma database chamada **Acompanhamento das vagas**, conecte sua integração
 Colunas necessárias:
 
 - `Titulo da Vaga` (**Title**)
-- `Status` (**Select**): `Pronta para enviar`, `Apliquei`, `Travada`, `Pergunta pendente`, `Sem confirmacao`, `Descartada`, `Erro`
+- `Status` (**Select**): `Pronta para enviar`, `Nao aplicada`, `Apliquei`, `Travada`, `Pergunta pendente`, `Sem confirmacao`, `Descartada`, `Erro`
 - `Empresa` (**Text**)
 - `Nivel` (**Select**): `JR`, `PL`
 - `Regiao/Moeda` (**Text**)
@@ -42,12 +42,24 @@ Colunas necessárias:
 - `ATS` (**Select**): `greenhouse`, `lever`, `ashby`, `workable`
 - `Link da Vaga` (**URL**)
 - `Data` (**Date**)
+- `Curriculo` (**Files & media**): se faltar, o programa cria. Recebe o PDF das vagas não aplicadas.
+
+A integração precisa das permissões de ler, inserir e atualizar conteúdo.
+
+O Notion também controla a fila: marque `Apliquei` se você se candidatou por conta própria, ou `Descartada` se desistiu, e a vaga não será enviada. Isso é conferido antes de cada envio; se o Notion não responder, a vaga espera.
 
 ## 2. Criar o bot do Telegram
 
 1. Fale com `@BotFather`, use `/newbot` e copie `TELEGRAM_BOT_TOKEN`.
 2. Envie uma mensagem ao bot e descubra `TELEGRAM_CHAT_ID`.
 3. Preencha ambos somente no `.env` da VPS.
+
+Uma vez por dia, às 21h do fuso em `TIMEZONE`, o bot manda o resumo, o PDF de cada vaga ainda não aplicada e as perguntas que esperam você. Ele só obedece ao dono do chat e só entende:
+
+- `/status`, `/perguntas`, `/pausar` e `/continuar`;
+- uma **resposta à mensagem de uma pergunta**, com o texto ou o número da opção. Ela é reutilizada nas próximas vagas.
+
+Use um bot só para este projeto: dois programas não conseguem ler o mesmo bot.
 
 ## 3. Configurar o e-mail de verificação
 
@@ -88,7 +100,7 @@ No Linux, o container usa o UID 1000. Se o seu for outro, libere a escrita com `
 ```bash
 docker compose up -d --build server
 
-docker compose exec server java -jar /app/job-agent.jar sync-directory --max-per-ats 300
+# Uma vez, na mão:
 docker compose exec server java -jar /app/job-agent.jar fetch
 docker compose exec server java -jar /app/job-agent.jar prepare --max-batch 5
 
@@ -99,7 +111,19 @@ docker compose run --rm apply --limit 3
 docker compose run --rm apply --live --limit 5
 ```
 
-`docker compose up` nunca envia candidaturas: o `apply` só roda quando chamado. O `server` não abre portas para fora do Compose.
+### No automático
+
+```bash
+# Busca e prepara a cada 3 horas, manda o resumo e responde no Telegram. Não envia candidaturas.
+docker compose up -d --build
+
+# ENVIA CANDIDATURAS REAIS a cada 30 minutos, até MAX_DAILY_APPLICATIONS por dia
+docker compose --profile auto up -d apply-auto
+```
+
+Comece com envios manuais (`docker compose run --rm apply --live --limit 1`) e confira o resultado antes de ligar o `apply-auto`.
+
+`docker compose up` sozinho nunca envia candidaturas. O `server` não abre portas para fora do Compose.
 
 ### Server em outra máquina
 
@@ -125,7 +149,7 @@ Depois defina `APPLY_BRIDGE_CMD` no `.env` (e `DOCKER_IPV6=true`, se ela só res
 - Os containers rodam sem root e sem ganhar privilégios.
 - O sandbox do Chromium fica ligado. O perfil `docker/seccomp-chromium.json` é o [oficial do Playwright](https://github.com/microsoft/playwright/blob/v1.50.0/utils/docker/seccomp_profile.json) (Apache 2.0). Se o Chromium não abrir por causa das regras do seu Linux, `CHROMIUM_SANDBOX=false` desliga essa proteção.
 - O navegador do container não tem janela, então `--wait-person` só serve fora do Docker.
-- Se o computador dormir, os containers param junto.
+- Se o computador dormir, os containers param junto. As vagas ficam na fila, e as que sobrarem às 21h vão no resumo como não aplicadas. Se ele dormir no meio de um envio, a vaga fica `unconfirmed` e não é reenviada.
 
 As seções 4 a 7 descrevem a instalação sem Docker.
 
@@ -178,7 +202,6 @@ Nenhum teste acessa Gmail, Notion, OpenCode, Telegram ou vagas reais.
 ### VPS: descoberta e preparação
 
 ```bash
-java -jar target/job-agent.jar sync-directory --max-per-ats 300
 java -jar target/job-agent.jar fetch
 java -jar target/job-agent.jar prepare --max-batch 10
 ```
@@ -231,23 +254,28 @@ java -jar target/job-agent.jar bridge reply CHAVE "sua resposta"
 
 ### Resumo diário
 
+O primeiro comando manda o resumo e os PDFs e marca as vagas no Notion; o segundo só mostra o texto.
+
 ```bash
 java -jar target/job-agent.jar telegram --hours 24
 java -jar target/job-agent.jar telegram --hours 24 --stdout-only
 ```
 
-## 7. Agendar na VPS
+## 7. Rodar no automático sem Docker
 
-Exemplo para `crontab -e`:
+O comando `serve` fica ligado na VPS: busca e prepara a cada 3 horas, manda o resumo às 21h e responde no Telegram. A fila preparada nunca passa de um dia de envios.
 
-```cron
-CRON_TZ=America/Manaus
-0 */3 * * * cd /opt/job-agent-vps && java -jar target/job-agent.jar fetch >> data/cron.log 2>&1 && java -jar target/job-agent.jar prepare --max-batch 8 >> data/cron.log 2>&1
-0 21 * * * cd /opt/job-agent-vps && java -jar target/job-agent.jar telegram --hours 24 >> data/cron.log 2>&1
-0 3 * * 0 cd /opt/job-agent-vps && java -jar target/job-agent.jar sync-directory --max-per-ats 400 >> data/cron.log 2>&1
+```bash
+sudo cp deploy/job-agent.service /etc/systemd/system/
+sudo systemctl enable --now job-agent
+journalctl -u job-agent -f
 ```
 
-O agendamento do Mac ainda precisa ser configurado separadamente.
+Não agende os mesmos comandos também no cron ou no Hermes. No computador que envia, `apply` aceita `--every 30` para repetir a cada 30 minutos:
+
+```bash
+java -jar target/job-agent.jar apply --live --headless --every 30
+```
 
 ## Estrutura
 
@@ -255,6 +283,7 @@ O agendamento do Mac ainda precisa ser configurado separadamente.
 - `src/test/java/com/carlos/jobagent/`: testes JUnit e ATS falso.
 - `config/`: diretório ATS e exemplos de perfil e currículo-fonte; os arquivos reais não são versionados.
 - `Dockerfile`, `docker-compose.yml`, `docker/`: imagem e papéis `server` e `apply`.
+- `deploy/`: serviço systemd do `serve`.
 - `data/`: banco SQLite, PDFs e screenshots, não versionados.
 
 ## Licença
