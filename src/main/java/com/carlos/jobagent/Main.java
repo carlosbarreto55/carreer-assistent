@@ -3,10 +3,7 @@ package com.carlos.jobagent;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.nio.file.Path;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Map;
 
 public final class Main {
     private Main() {}
@@ -42,16 +39,13 @@ public final class Main {
         }
     }
 
-    private static void telegram(String[] args) {
+    private static void telegram(String[] args) throws InterruptedException {
         int hours = Integer.parseInt(option(args, "--hours", "24"));
         boolean stdout = List.of(args).contains("--stdout-only");
         JobDB db = new JobDB(Path.of(Env.get("JOB_DB_PATH", "data/jobs.db")));
         try {
-            String since = Instant.now().minus(hours, ChronoUnit.HOURS).toString();
-            Map<String, java.util.List<ObjectNode>> buckets = db.dailySummaryRows(since);
-            String message = TelegramSummary.formatDailyMessage(buckets, hours, db.pendingQuestions());
-            if (stdout) System.out.println(message);
-            else TelegramSummary.sendTelegramMessage(message);
+            if (stdout) System.out.println(DailySummary.message(db, hours));
+            else DailySummary.run(db, Telegram.fromEnv(), DailySummary.NOTION, hours);
         } finally { db.close(); }
     }
 

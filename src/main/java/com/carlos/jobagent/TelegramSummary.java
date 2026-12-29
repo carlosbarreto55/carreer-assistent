@@ -9,21 +9,17 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 public final class TelegramSummary {
-    private static final Path ROOT = Path.of("").toAbsolutePath();
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.ROOT);
-    private static final DateTimeFormatter SQLITE_TIMESTAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSSxxx", Locale.ROOT);
 
     private TelegramSummary() {}
 
@@ -45,7 +41,7 @@ public final class TelegramSummary {
 
         List<ObjectNode> activeList = applied.isEmpty() ? dryRun : applied;
         String modeTag = applied.isEmpty() && !dryRun.isEmpty() ? "DRY RUN" : "PRODUCAO";
-        String dateLabel = DATE.format(Instant.now(clock).atZone(ZoneOffset.UTC));
+        String dateLabel = DATE.format(Instant.now(clock).atZone(ZoneId.of(Env.get("TIMEZONE", "UTC"))));
 
         List<String> lines = new ArrayList<>();
         lines.add("📊 *Resumo Diario de Candidaturas (" + dateLabel + ")* [" + modeTag + "]");
@@ -53,6 +49,7 @@ public final class TelegramSummary {
         lines.add("");
         lines.add("✅ Aplicadas: *" + applied.size() + "*"
                 + (dryRun.isEmpty() ? "" : " (Dry-Run: " + dryRun.size() + ")"));
+        lines.add("📦 Nao aplicadas (computador dormindo ou limite do dia): *" + bucket(buckets, "ready").size() + "*");
         lines.add("⏭️ Travadas (CAPTCHA/Login/Codigo): *" + skipped.size() + "*");
         lines.add("❔ Enviadas sem confirmacao: *" + unconfirmed.size() + "*");
         lines.add("✍️ Esperando resposta sua: *" + waiting.size() + "*");
@@ -66,21 +63,19 @@ public final class TelegramSummary {
             int count = Math.min(25, activeList.size());
             for (int i = 0; i < count; i++) {
                 ObjectNode job = activeList.get(i);
-                String level = "junior".equals(Json.text(job, "detected_level")) ? "JR" : "PL";
-                String currency = Json.text(job, "currency_hint");
-                if (currency.isEmpty()) currency = Json.text(job, "region_bucket");
-                JsonNode score = job.get("llm_score");
-                String scoreText = score != null && !score.isNull()
-                        ? String.format(Locale.ROOT, "%.1f", score.asDouble()) : "-";
                 String company = Json.text(job, "company").replace("*", "").replace("_", "");
                 String title = Json.text(job, "title").replace("*", "").replace("_", "");
-                lines.add((i + 1) + ". *" + company + "* — " + title + " (" + level + " | "
-                        + currency + " | Score " + scoreText + ")");
+                lines.add((i + 1) + ". *" + company + "* — " + title + " " + details(job));
                 lines.add("   " + Json.text(job, "apply_url"));
             }
         } else {
             lines.add("");
             lines.add("Nenhuma candidatura nova enviada hoje.");
+        }
+
+        if (!bucket(buckets, "ready").isEmpty()) {
+            lines.add("");
+            lines.add("As nao aplicadas seguem na fila. O curriculo de cada uma vem a seguir.");
         }
 
         if (!skipped.isEmpty() || !unconfirmed.isEmpty()) {
@@ -105,12 +100,18 @@ public final class TelegramSummary {
         return String.join("\n", lines);
     }
 
-    public static boolean sendTelegramMessage(String text) {
-        String token = Env.get("TELEGRAM_BOT_TOKEN").trim();
-        String chatId = Env.get("TELEGRAM_CHAT_ID").trim();
-        HttpClient client = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(20)).build();
-        URI endpoint = URI.create("https://api.telegram.org/bot" + token + "/sendMessage");
-        return sendTelegramMessage(text, token, chatId, client, endpoint);
+    static String jobLine(ObjectNode job) {
+        return Json.text(job, "company") + " — " + Json.text(job, "title") + " " + details(job);
+    }
+
+    private static String details(ObjectNode job) {
+        String level = "junior".equals(Json.text(job, "detected_level")) ? "JR" : "PL";
+        String currency = Json.text(job, "currency_hint");
+        if (currency.isEmpty()) currency = Json.text(job, "region_bucket");
+        JsonNode score = job.get("llm_score");
+        String scoreText = score != null && !score.isNull()
+                ? String.format(Locale.ROOT, "%.1f", score.asDouble()) : "-";
+        return "(" + level + " | " + currency + " | Score " + scoreText + ")";
     }
 
     static boolean sendTelegramMessage(String text, String token, String chatId,
@@ -126,13 +127,13 @@ public final class TelegramSummary {
         payload.put("text", truncateCodePoints(text, 4000));
         payload.put("parse_mode", "Markdown");
         payload.put("disable_web_page_preview", true);
-        HttpRequest request = HttpRequest.newBuilder(endpoint)
-                .timeout(java.time.Duration.ofSeconds(20))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(payload.toString(), StandardCharsets.UTF_8))
-                .build();
         try {
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> response = post(client, endpoint, payload);
+            if (response.statusCode() == 400) {
+                // An unpaired "_" in a job link breaks Markdown; plain text always goes through.
+                payload.remove("parse_mode");
+                response = post(client, endpoint, payload);
+            }
             if (response.statusCode() == 200) {
                 System.out.println("[telegram] Daily summary sent successfully.");
                 return true;
@@ -149,24 +150,14 @@ public final class TelegramSummary {
         }
     }
 
-    public static void main(String[] args) {
-        int hours = 24;
-        boolean stdoutOnly = false;
-        for (int i = 0; i < args.length; i++) {
-            if (args[i].equals("--hours") && i + 1 < args.length) hours = Integer.parseInt(args[++i]);
-            if (args[i].equals("--stdout-only")) stdoutOnly = true;
-        }
-        Env.load(ROOT);
-        String since = SQLITE_TIMESTAMP.format(Instant.now().minus(hours, ChronoUnit.HOURS).atOffset(ZoneOffset.UTC));
-        Map<String, List<ObjectNode>> buckets;
-        List<ObjectNode> questions;
-        try (JobDB db = new JobDB()) {
-            buckets = db.dailySummaryRows(since);
-            questions = db.pendingQuestions();
-        }
-        String message = formatDailyMessage(buckets, hours, questions);
-        if (stdoutOnly) System.out.println(message);
-        else sendTelegramMessage(message);
+    private static HttpResponse<String> post(HttpClient client, URI endpoint, ObjectNode payload)
+            throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(endpoint)
+                .timeout(java.time.Duration.ofSeconds(20))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(payload.toString(), StandardCharsets.UTF_8))
+                .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private static List<ObjectNode> bucket(Map<String, List<ObjectNode>> buckets, String key) {
