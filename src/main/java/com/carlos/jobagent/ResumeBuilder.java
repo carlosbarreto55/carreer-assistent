@@ -159,6 +159,17 @@ public final class ResumeBuilder {
         return output;
     }
 
+    static Path defaultPdfPath(ObjectNode resume, String suffix) {
+        return Path.of("data", "resumes", fileStem(resume.at("/header/name").asText()) + "_" + suffix + ".pdf");
+    }
+
+    /** Turns a person's name into a safe file name prefix: "José da Silva" -> "Jose_da_Silva". */
+    static String fileStem(String name) {
+        String ascii = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        String stem = ascii.replaceAll("[^A-Za-z0-9]+", "_").replaceAll("^_|_$", "");
+        return stem.isEmpty() ? "Candidate" : stem;
+    }
+
     private static String escape(String value) {
         return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                 .replace("\"", "&quot;").replace("'", "&#x27;");

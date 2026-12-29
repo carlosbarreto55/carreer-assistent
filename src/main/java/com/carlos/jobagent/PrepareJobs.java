@@ -30,7 +30,7 @@ public final class PrepareJobs {
                         stats.put("rejected", stats.get("rejected").asInt() + 1);
                         continue;
                     }
-                    Path pdf = Path.of("data/resumes/Carlos_Barreto_" + uid + ".pdf");
+                    Path pdf = ResumeBuilder.defaultPdfPath(resume, uid);
                     ResumeBuilder.buildPdfSync(pdf, Json.text(verdict, "focus_track"), Json.text(verdict, "headline"), resume);
                     String pageId = NotionSync.logJobToNotion(job, "ready", Json.number(verdict, "score", 0));
                     db.updateJobResult(uid, Json.obj().put("status", "ready")

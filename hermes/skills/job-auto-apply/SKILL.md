@@ -1,7 +1,7 @@
 ---
 name: job-auto-apply
 description: >
-  Autonomous zero-paid-API ATS job discovery and application workflow for Carlos Barreto
+  Autonomous zero-paid-API ATS job discovery and application workflow
   (Java, Kotlin, Spring Boot — Junior/Mid Remote Global & Brazil).
 ---
 

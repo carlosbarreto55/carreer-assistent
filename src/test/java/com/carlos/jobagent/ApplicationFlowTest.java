@@ -39,6 +39,7 @@ class ApplicationFlowTest {
             assertEquals("applied", db.getJob(invisible).get("status").asText());
             assertEquals("blocked", db.getJob(visible).get("status").asText());
             assertEquals(1, site.received.size());
+            assertTrue(site.received.get(0).body().contains("Ana_Teste_Resume.pdf"));
             assertEquals(0, ApplyAts.run(bridge, personal, true, 5, true, 0, tmp.resolve("shots")).size());
         } finally {
             db.close();
