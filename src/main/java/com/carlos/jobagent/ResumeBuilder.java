@@ -76,6 +76,7 @@ public final class ResumeBuilder {
                 new SkillGroup("Application Security", skills.get("application_security")),
                 new SkillGroup("AI Engineering", skills.get("ai_engineering"))));
         if (track.equals("security_focused")) skillGroups.add(1, skillGroups.remove(5));
+        skillGroups.removeIf(group -> group.items() == null || group.items().isEmpty());
 
         StringBuilder skillsHtml = new StringBuilder();
         for (int i = 0; i < skillGroups.size(); i++) {
@@ -106,7 +107,7 @@ public final class ResumeBuilder {
                     + "              <ul>%s</ul>\n"
                     + "            </div>\n"
                     + "            ").formatted(
-                    escape(experience.get("role").asText()), escape(experience.get("period").asText()),
+                    escape(roleFor(experience, track)), escape(experience.get("period").asText()),
                     escape(experience.get("company").asText()), escape(experience.get("location").asText()), items));
         }
 
@@ -138,6 +139,11 @@ public final class ResumeBuilder {
                 escape(summary.strip()), skillsHtml, experienceBlocks, projectBlocks,
                 escape(education.get("degree").asText()), escape(education.get("institution").asText()),
                 escape(education.get("period").asText()), escape(languages));
+    }
+
+    /** A job title can have another wording for some tracks, under `role_by_track`. */
+    private static String roleFor(JsonNode experience, String track) {
+        return Json.text(experience.path("role_by_track"), track, experience.get("role").asText());
     }
 
     public static Path buildPdfSync(Path output, String focusTrack, String headline, ObjectNode resume) {

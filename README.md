@@ -7,7 +7,7 @@ Pipeline para buscar vagas de backend e candidatar-se remotamente. A **VPS** des
 1. **Coleta gratuita:** consulta endpoints JSON públicos de Greenhouse, Lever, Ashby, Workable, Remotive, RemoteOK e Arbeitnow, além do dataset local opcional `elliottdehn/open-jobs`.
 2. **Filtro local:** backend com Java/Spring Boot/Kotlin, júnior ou pleno e remoto. Títulos com restrições como “US only” são rejeitados antes de gastar tokens.
 3. **Priorização:** júnior internacional pagando em USD/EUR/GBP, depois pleno internacional e vagas remotas no Brasil.
-4. **Currículo sob medida sem invenção:** PDF de uma página via Playwright, baseado somente em `config/master_resume.yaml`.
+4. **Currículo sob medida sem invenção:** PDF via Playwright, baseado somente em `config/master_resume.yaml`. A IA só escolhe quais experiências, projetos e habilidades do arquivo mostrar em cada vaga; ela não escreve texto.
 5. **Envio em duas etapas:** a VPS deixa a vaga como `ready`; o Mac abre o formulário e envia.
    * CAPTCHA invisível não impede o envio. CAPTCHA visível ou login deixa a vaga `blocked`.
    * Códigos de verificação de candidaturas podem ser lidos na caixa dedicada pela VPS e preenchidos pelo Mac. Login OTP nunca é automatizado.

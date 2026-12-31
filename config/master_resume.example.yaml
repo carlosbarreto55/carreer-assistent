@@ -25,8 +25,17 @@ skills:
   application_security: ["OWASP Top 10", "OAuth2"]
   ai_engineering: ["AI Agents"]
 
+# Optional: another true wording of a skill, used when the job mentions one of the terms.
+skill_variants:
+  - skill: "Docker"
+    when_job_mentions: ["Podman"]
+    text: "Docker (OCI containers, transferable to Podman)"
+
 experience:
   - role: "Backend Software Engineer"
+    # Optional: another true title, shown only for that track.
+    role_by_track:
+      security_focused: "Backend Software Engineer & Security Champion"
     company: "Acme Payments"
     location: "Brazil"
     period: "2023 – Present"

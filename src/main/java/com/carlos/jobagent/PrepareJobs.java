@@ -39,7 +39,7 @@ public final class PrepareJobs {
                         continue;
                     }
                     Path pdf = ResumeBuilder.defaultPdfPath(resume, uid);
-                    ResumeBuilder.buildPdfSync(pdf, Json.text(verdict, "focus_track"), Json.text(verdict, "headline"), resume);
+                    buildTailoredPdf(pdf, job, resume, Json.text(verdict, "focus_track"));
                     String pageId = NotionSync.logJobToNotion(job, "ready", Json.number(verdict, "score", 0));
                     db.updateJobResult(uid, Json.obj().put("status", "ready")
                         .put("llm_score", Json.number(verdict, "score", 0)).put("llm_reason", Json.text(verdict, "reason"))
@@ -55,5 +55,10 @@ public final class PrepareJobs {
             }
         } finally { db.close(); }
         return stats;
+    }
+
+    private static void buildTailoredPdf(Path pdf, ObjectNode job, ObjectNode resume, String fallbackTrack) {
+        ResumeTailor.Tailored tailored = ResumeTailor.tailor(new LlmClient(), job, resume, fallbackTrack);
+        ResumeBuilder.buildPdfSync(pdf, tailored.track(), tailored.headline(), tailored.resume());
     }
 }

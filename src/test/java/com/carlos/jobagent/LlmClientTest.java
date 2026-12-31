@@ -150,6 +150,23 @@ class LlmClientTest {
     }
 
     @Test
+    void choosingResumePartsSendsTheMenuAndReturnsTheChoice() throws Exception {
+        respondWithContent("{\"bullets\":[\"e0b1\"]}");
+        ObjectNode menu = Json.obj();
+        menu.putObject("projects").putObject("p0").put("name", "Project");
+
+        ObjectNode choice = new LlmClient(baseUrl, "key", "session")
+                .chooseResumeParts(sampleJob(), "d".repeat(13000), menu);
+
+        assertEquals("e0b1", choice.at("/bullets/0").asText());
+        ObjectNode body = Json.parse(requests.get(0).body());
+        assertTrue(body.at("/messages/0/content").asText().contains("You only select"));
+        ObjectNode prompt = Json.parse(body.at("/messages/1/content").asText());
+        assertEquals(12000, prompt.at("/job/description").asText().length());
+        assertEquals("Project", prompt.at("/resume/projects/p0/name").asText());
+    }
+
+    @Test
     void emptyQuestionsDoNotCallTheApi() {
         LlmClient client = new LlmClient(baseUrl, "key", "session");
         ObjectNode answers = client.answerCustomFormQuestions(
