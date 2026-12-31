@@ -68,10 +68,13 @@ final class ResumeTailor {
             if (!chosen.isEmpty()) ((ObjectNode) result.path("experience").get(i)).set("bullets", chosen);
         }
 
+        // Projects marked `always_show` first, then the chosen ones; file order fills what is left.
         Map<String, JsonNode> projects = byId("p", resume.path("projects"));
-        List<JsonNode> chosenProjects = pick(projects, choice.path("projects"), MAX_PROJECTS);
-        if (chosenProjects.isEmpty()) chosenProjects = projects.values().stream().limit(MAX_PROJECTS).toList();
-        result.putArray("projects").addAll(chosenProjects);
+        LinkedHashSet<JsonNode> shown = new LinkedHashSet<>();
+        projects.values().stream().filter(project -> project.path("always_show").asBoolean()).forEach(shown::add);
+        shown.addAll(pick(projects, choice.path("projects"), projects.size()));
+        shown.addAll(projects.values());
+        result.putArray("projects").addAll(shown.stream().limit(MAX_PROJECTS).toList());
 
         List<String> skills = knownSkills(resume, choice.path("skills"));
         if (!skills.isEmpty()) {

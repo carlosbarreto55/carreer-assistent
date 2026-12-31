@@ -47,8 +47,11 @@ experience:
       - tags: ["security", "backend"]
         text: "Updated vulnerable dependencies and reviewed service security."
 
+# Each resume shows 2 projects. `always_show` (optional) keeps one on every resume; `use_for` (optional, not
+# printed) tells the AI which jobs a project fits.
 projects:
   - name: "Sample Project"
+    always_show: true
     tech: "Java, SQLite"
     bullets:
       - "Built a small job queue with a transactional daily limit."
