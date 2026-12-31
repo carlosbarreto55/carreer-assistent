@@ -39,7 +39,7 @@ public final class PrepareJobs {
                         continue;
                     }
                     Path pdf = ResumeBuilder.defaultPdfPath(resume, uid);
-                    ResumeBuilder.buildPdfSync(pdf, Json.text(verdict, "focus_track"), Json.text(verdict, "headline"), resume);
+                    buildTailoredPdf(pdf, job, resume, Json.text(verdict, "focus_track"));
                     String pageId = NotionSync.logJobToNotion(job, "ready", Json.number(verdict, "score", 0));
                     db.updateJobResult(uid, Json.obj().put("status", "ready")
                         .put("llm_score", Json.number(verdict, "score", 0)).put("llm_reason", Json.text(verdict, "reason"))
@@ -55,5 +55,30 @@ public final class PrepareJobs {
             }
         } finally { db.close(); }
         return stats;
+    }
+
+    /** Makes the resumes of the waiting jobs again, after the master resume changed. Scores and status stay. */
+    public static ObjectNode rebuildReady() {
+        ObjectNode resume = ResumeBuilder.loadMasterResume(Path.of("config/master_resume.yaml"));
+        ObjectNode stats = Json.obj().put("rebuilt", 0).put("failed", 0);
+        try (JobDB db = new JobDB(Path.of(Env.get("JOB_DB_PATH", "data/jobs.db")))) {
+            for (ObjectNode job : db.readyJobs()) {
+                try {
+                    Path pdf = Path.of(Json.text(job, "resume_pdf_path"));
+                    buildTailoredPdf(pdf, job, resume, "backend_general");
+                    NotionSync.attachResume(job, pdf);
+                    stats.put("rebuilt", stats.get("rebuilt").asInt() + 1);
+                } catch (RuntimeException e) {
+                    System.err.println("[rebuild] " + Json.text(job, "company") + " keeps its old resume: " + e.getMessage());
+                    stats.put("failed", stats.get("failed").asInt() + 1);
+                }
+            }
+        }
+        return stats;
+    }
+
+    private static void buildTailoredPdf(Path pdf, ObjectNode job, ObjectNode resume, String fallbackTrack) {
+        ResumeTailor.Tailored tailored = ResumeTailor.tailor(new LlmClient(), job, resume, fallbackTrack);
+        ResumeBuilder.buildPdfSync(pdf, tailored.track(), tailored.headline(), tailored.resume());
     }
 }
