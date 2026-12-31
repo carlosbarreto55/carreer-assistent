@@ -10,7 +10,7 @@ public final class Main {
 
     public static void main(String[] args) throws Exception {
         if (args.length == 0) {
-            System.err.println("Usage: serve | fetch | prepare | apply | bridge | resume | sync-directory | telegram [options]");
+            System.err.println("Usage: serve | fetch | prepare | rebuild-resumes | apply | bridge | resume | sync-directory | telegram [options]");
             System.exit(2);
         }
         Env.load(Path.of("."));
@@ -22,6 +22,7 @@ public final class Main {
                 System.out.println(Json.pretty(JobFetcher.runFetch(limit, !List.of(rest).contains("--no-public-boards"))));
             }
             case "prepare" -> System.out.println(Json.pretty(PrepareJobs.prepare(Integer.parseInt(option(rest, "--max-batch", "10")))));
+            case "rebuild-resumes" -> System.out.println(Json.pretty(PrepareJobs.rebuildReady()));
             case "apply" -> ApplyAts.main(rest);
             case "bridge" -> QueueBridge.main(rest);
             case "resume" -> {

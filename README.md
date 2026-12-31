@@ -245,6 +245,12 @@ java -jar target/job-agent.jar resume \
   --out data/resumes/Ana_Teste_Backend.pdf
 ```
 
+Depois de mudar `config/master_resume.yaml`, refaça os currículos das vagas que esperam envio (e o anexo no Notion):
+
+```bash
+java -jar target/job-agent.jar rebuild-resumes
+```
+
 ### Perguntas pendentes
 
 Na VPS:
