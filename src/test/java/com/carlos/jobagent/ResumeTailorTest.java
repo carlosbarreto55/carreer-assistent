@@ -49,7 +49,20 @@ class ResumeTailorTest {
         assertFalse(html.contains("Frameworks &amp; Architecture"), "an empty skill group is not shown");
         assertFalse(html.contains("Champion"));
         assertTrue(html.contains("<li>Only</li>"), "a company without chosen bullets keeps its own");
-        assertTrue(html.contains(">Two<") && !html.contains(">One<"));
+        assertTrue(html.contains(">Two<") && html.contains(">One<") && !html.contains(">Three<"),
+                "the chosen project, then file order up to the limit");
+    }
+
+    @Test
+    void alwaysShowProjectStaysWithTheChosenOne() {
+        ObjectNode pinned = resume.deepCopy();
+        ((ObjectNode) pinned.at("/projects/1")).put("always_show", true);
+
+        ObjectNode result = ResumeTailor.apply(pinned, Json.parse("{\"projects\":[\"p2\",\"p0\"]}"), "backend_general").resume();
+
+        assertEquals(2, result.path("projects").size());
+        assertEquals("Two", result.at("/projects/0/name").asText());
+        assertEquals("Three", result.at("/projects/1/name").asText());
     }
 
     @Test
